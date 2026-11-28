@@ -12,4 +12,10 @@ interface TransactionDao {
 
     @Query("SELECT * FROM upi_transactions ORDER BY timestamp DESC")
     fun getAllTransactions(): Flow<List<UpiTransaction>>
+
+    @Query("SELECT COUNT(*) FROM upi_transactions WHERE rawMessage = :rawMessage")
+    suspend fun countByMessage(rawMessage: String): Int
+
+    @Query("DELETE FROM upi_transactions")
+    suspend fun clearAll()
 }

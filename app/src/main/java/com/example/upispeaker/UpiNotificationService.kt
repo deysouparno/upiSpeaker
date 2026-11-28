@@ -46,34 +46,43 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName
+        android.util.Log.d("UpiNotificationService", "onNotificationPosted pkg=$packageName")
         if (targetApps.containsKey(packageName)) {
             val extras = sbn.notification.extras
-            val title = extras.getString(Notification.EXTRA_TITLE) ?: ""
-            val text = extras.getString(Notification.EXTRA_TEXT) ?: ""
+            val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+            val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
+            val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: ""
+            val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() ?: ""
+            val infoText = extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString() ?: ""
 
-            val fullMessage = "$title $text"
+            val fullMessage = "$title $text $bigText $subText $infoText"
+            android.util.Log.d("UpiNotificationService", "pkg=$packageName msg=$fullMessage")
 
             if (fullMessage.contains("received", ignoreCase = true) ||
-                fullMessage.contains("credited", ignoreCase = true)) {
+                fullMessage.contains("credited", ignoreCase = true) ||
+                fullMessage.contains("deposited", ignoreCase = true)) {
 
                 val amount = extractAmount(fullMessage)
                 val appName = targetApps[packageName] ?: packageName
 
                 if (amount != null) {
                     if (isTtsInitialized) {
-                        val speechText = "Rupees $amount received on $appName"
+                        val speakName = if (appName.contains("Paytm", ignoreCase = true)) "Pay T M" else appName
+                        val speechText = "Rupees $amount received on $speakName"
                         tts.speak(speechText, TextToSpeech.QUEUE_ADD, null, null)
                     }
 
                     serviceScope.launch {
                         val dao = AppDatabase.getDatabase(applicationContext).transactionDao()
-                        dao.insert(
-                            UpiTransaction(
-                                appName = appName,
-                                amount = amount,
-                                rawMessage = fullMessage
+                        if (dao.countByMessage(fullMessage) == 0) {
+                            dao.insert(
+                                UpiTransaction(
+                                    appName = appName,
+                                    amount = amount,
+                                    rawMessage = fullMessage
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
