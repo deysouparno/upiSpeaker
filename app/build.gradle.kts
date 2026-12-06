@@ -19,9 +19,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // TEST-ONLY keystore for local release builds. Never use it for Play Store uploads.
+        // Keystore: app/keystore/test-release.jks
+        // Alias: upispeaker-test
+        // Store password: upispeaker
+        // Key password: upispeaker
+        create("testRelease") {
+            storeFile = file("keystore/test-release.jks")
+            storePassword = "upispeaker"
+            keyAlias = "upispeaker-test"
+            keyPassword = "upispeaker"
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("testRelease")
         }
     }
     compileOptions {
@@ -30,6 +44,15 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        // mlkit-genai-prompt is compiled with Kotlin 2.4 metadata; KSP has no
+        // Kotlin 2.4 release yet, so this project stays on 2.0.21 and skips the check.
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
@@ -37,6 +60,7 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
@@ -58,4 +82,7 @@ dependencies {
     // Compose ViewModel
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+
+    // On-device AI (Gemini Nano)
+    implementation(libs.mlkit.genai.prompt)
 }

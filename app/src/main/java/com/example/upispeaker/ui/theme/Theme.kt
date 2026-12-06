@@ -5,25 +5,32 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 val LocalExtendedColors = staticCompositionLocalOf {
-    ExtendedColors(LightCreditText, LightCreditContainer, LightStatusActive, LightStatusWarning)
+    ExtendedColors(
+        creditText = LightCreditText,
+        creditContainer = LightCreditContainer,
+        debitText = LightDebitText,
+        debitContainer = LightDebitContainer,
+        aiAccent = LightAiAccent,
+        listeningDot = LightListeningDot,
+        textMuted = LightTextMuted,
+        cardBorder = LightCardBorder,
+        cardBorderStrong = LightCardBorderStrong
+    )
 }
 
 private val LightColorScheme = lightColorScheme(
     background = LightBackground,
     surface = LightSurface,
+    surfaceContainerLow = LightSurfaceContainerLow,
     surfaceContainerHigh = LightSurfaceContainerHigh,
     primary = LightPrimary,
     secondary = LightSecondary,
@@ -36,6 +43,7 @@ private val LightColorScheme = lightColorScheme(
 private val DarkColorScheme = darkColorScheme(
     background = DarkBackground,
     surface = DarkSurface,
+    surfaceContainerLow = DarkSurfaceContainerLow,
     surfaceContainerHigh = DarkSurfaceContainerHigh,
     primary = DarkPrimary,
     secondary = DarkSecondary,
@@ -48,19 +56,42 @@ private val DarkColorScheme = darkColorScheme(
 @Composable
 fun UpiSpeakerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val extended = if (darkTheme) ExtendedColors(DarkCreditText, DarkCreditContainer, DarkStatusActive, DarkStatusWarning)
-    else ExtendedColors(LightCreditText, LightCreditContainer, LightStatusActive, LightStatusWarning)
+    val extended = if (darkTheme) {
+        ExtendedColors(
+            creditText = DarkCreditText,
+            creditContainer = DarkCreditContainer,
+            debitText = DarkDebitText,
+            debitContainer = DarkDebitContainer,
+            aiAccent = DarkAiAccent,
+            listeningDot = DarkListeningDot,
+            textMuted = DarkTextMuted,
+            cardBorder = DarkCardBorder,
+            cardBorderStrong = DarkCardBorderStrong
+        )
+    } else {
+        ExtendedColors(
+            creditText = LightCreditText,
+            creditContainer = LightCreditContainer,
+            debitText = LightDebitText,
+            debitContainer = LightDebitContainer,
+            aiAccent = LightAiAccent,
+            listeningDot = LightListeningDot,
+            textMuted = LightTextMuted,
+            cardBorder = LightCardBorder,
+            cardBorderStrong = LightCardBorderStrong
+        )
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = android.graphics.Color.TRANSPARENT
-            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+            }
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
         }
