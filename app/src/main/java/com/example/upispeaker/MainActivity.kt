@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.upispeaker.data.TransactionCategory
 import com.example.upispeaker.data.TransactionDirection
+import com.example.upispeaker.data.UpiTransaction
 import com.example.upispeaker.ui.theme.UpiSpeakerTheme
 import java.time.YearMonth
 
@@ -70,6 +71,7 @@ fun MainApp() {
     var categoryDetail by rememberSaveable { mutableStateOf<String?>(null) }
     var addSheetOpen by remember { mutableStateOf(false) }
     var manualEntryType by rememberSaveable { mutableStateOf<String?>(null) }
+    var inspectedTransactionId by rememberSaveable { mutableStateOf<Long?>(null) }
     val vm: TransactionViewModel = viewModel()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.processPendingTransactions() }
@@ -80,6 +82,11 @@ fun MainApp() {
     val manualType = manualEntryType?.let { name ->
         TransactionDirection.entries.firstOrNull { it.name == name }
     }
+    // Resolve by id so the inspector always shows the latest AI telemetry from Room.
+    val inspectedTransaction = inspectedTransactionId?.let { id ->
+        transactions.firstOrNull { it.id == id }
+    }
+    val openInspector: (UpiTransaction) -> Unit = { inspectedTransactionId = it.id }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -114,9 +121,7 @@ fun MainApp() {
                 category = detailCategory,
                 transactions = transactions,
                 onBack = { categoryDetail = null },
-                onCategoryChange = { transaction, category ->
-                    vm.updateCategory(transaction, category)
-                },
+                onTransactionClick = openInspector,
                 modifier = Modifier.padding(innerPadding)
             )
             detailMonth != null -> AiSpendSummaryScreen(
@@ -133,13 +138,15 @@ fun MainApp() {
                 transactions = transactions,
                 onViewAll = { selected = 1 },
                 onOpenSpendSummary = { monthDetail = YearMonth.now().toString() },
+                onTransactionClick = openInspector,
                 modifier = Modifier.padding(innerPadding)
             )
             else -> HistoryScreen(
                 modifier = Modifier.padding(innerPadding),
                 vm = vm,
                 innerPadding = innerPadding,
-                onMonthClick = { monthDetail = it.toString() }
+                onMonthClick = { monthDetail = it.toString() },
+                onTransactionClick = openInspector
             )
         }
     }
@@ -151,6 +158,15 @@ fun MainApp() {
                 addSheetOpen = false
                 manualEntryType = type.name
             }
+        )
+    }
+
+    inspectedTransaction?.let { transaction ->
+        TransactionInspectorDialog(
+            transaction = transaction,
+            onDismiss = { inspectedTransactionId = null },
+            onRerunAi = { vm.rerunAi(it) },
+            onCategoryChange = { tx, category -> vm.updateCategory(tx, category) }
         )
     }
 }

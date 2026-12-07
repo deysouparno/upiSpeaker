@@ -1,7 +1,8 @@
 package com.example.upispeaker
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.upispeaker.data.AiStatus
 import com.example.upispeaker.data.TransactionCategory
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
@@ -38,8 +40,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PaymentTransactionItem(transaction: UpiTransaction, onClick: (() -> Unit)? = null) {
+fun PaymentTransactionItem(
+    transaction: UpiTransaction,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null
+) {
     val extended = LocalExtendedColors.current
     val isDebit = transaction.direction == TransactionDirection.DEBIT.name
     val category = transaction.categoryEnum()
@@ -50,7 +57,16 @@ fun PaymentTransactionItem(transaction: UpiTransaction, onClick: (() -> Unit)? =
         border = BorderStroke(1.dp, extended.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null || onLongClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = { onClick?.invoke() },
+                        onLongClick = { onLongClick?.invoke() }
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -111,9 +127,27 @@ private fun SubtitleRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
         )
-        if (transaction.isManual) {
-            ManualBadge(transaction = transaction)
+        when {
+            transaction.aiStatus == AiStatus.PENDING.name -> AnalyzingBadge()
+            transaction.isManual -> ManualBadge(transaction = transaction)
         }
+    }
+}
+
+@Composable
+private fun AnalyzingBadge() {
+    val extended = LocalExtendedColors.current
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = extended.aiAccent.copy(alpha = 0.14f)
+    ) {
+        Text(
+            text = "Analyzing…",
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            color = extended.aiAccent,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
     }
 }
 
@@ -218,7 +252,7 @@ fun PaymentTransactionItemPreview() {
                     id = 1,
                     appName = "Google Pay",
                     amount = "1250.00",
-                    rawMessage = "test",
+                    rawInterceptedText = "test",
                     senderName = "Rahul Sharma",
                     timestamp = System.currentTimeMillis()
                 )
@@ -228,7 +262,7 @@ fun PaymentTransactionItemPreview() {
                     id = 2,
                     appName = "HDFCBK",
                     amount = "2949.00",
-                    rawMessage = "test",
+                    rawInterceptedText = "test",
                     direction = TransactionDirection.DEBIT.name,
                     merchantName = "Amazon",
                     category = TransactionCategory.SHOPPING.name,
@@ -240,7 +274,7 @@ fun PaymentTransactionItemPreview() {
                     id = 3,
                     appName = "Cash",
                     amount = "600.00",
-                    rawMessage = "Manual entry",
+                    rawInterceptedText = "Manual entry",
                     isManual = true,
                     timestamp = System.currentTimeMillis()
                 )

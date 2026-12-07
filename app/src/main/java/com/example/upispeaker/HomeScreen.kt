@@ -44,6 +44,7 @@ fun HomeScreen(
     transactions: List<UpiTransaction>,
     onViewAll: () -> Unit = {},
     onOpenSpendSummary: () -> Unit = {},
+    onTransactionClick: (UpiTransaction) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val todayTransactions = transactions.filter { it.localDate() == LocalDate.now() }
@@ -61,7 +62,11 @@ fun HomeScreen(
         item { BreakdownCard(transactions = transactions) }
         item { RecentPaymentsHeader(onViewAll = onViewAll) }
         items(transactions.take(5)) { txn ->
-            PaymentTransactionItem(transaction = txn)
+            PaymentTransactionItem(
+                transaction = txn,
+                onClick = { onTransactionClick(txn) },
+                onLongClick = { onTransactionClick(txn) }
+            )
         }
         if (transactions.isEmpty()) {
             item { EmptyPaymentsCard() }

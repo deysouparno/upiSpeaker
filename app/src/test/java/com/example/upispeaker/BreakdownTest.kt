@@ -18,7 +18,7 @@ class BreakdownTest {
     ) = UpiTransaction(
         appName = "Test",
         amount = amount,
-        rawMessage = "$amount-$date",
+        rawInterceptedText = "$amount-$date",
         direction = direction.name,
         timestamp = date.atStartOfDay(zone).toInstant().toEpochMilli()
     )

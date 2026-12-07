@@ -255,7 +255,7 @@ private fun buildManualTransaction(
     return UpiTransaction(
         appName = if (type == TransactionDirection.DEBIT) "Manual" else medium,
         amount = String.format(Locale.US, "%.2f", amount),
-        rawMessage = "Manual entry",
+        rawInterceptedText = "Manual entry",
         direction = type.name,
         merchantName = if (type == TransactionDirection.DEBIT) note.trim().ifBlank { null } else null,
         senderName = if (type == TransactionDirection.CREDIT) sender.trim().ifBlank { null } else null,

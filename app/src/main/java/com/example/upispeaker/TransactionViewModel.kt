@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.upispeaker.data.AiStatus
 import com.example.upispeaker.data.AppDatabase
 import com.example.upispeaker.data.TransactionCategory
-import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,7 +16,7 @@ import kotlinx.coroutines.launch
 
 class TransactionViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.getDatabase(application).transactionDao()
-    private val aiCategorizer: TransactionCategorizer = GeminiNanoCategorizer()
+    private val aiProcessor = ForegroundAiProcessor(dao)
 
     private val _isCategorizing = MutableStateFlow(false)
     val isCategorizing: StateFlow<Boolean> = _isCategorizing.asStateFlow()
@@ -29,12 +28,27 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             initialValue = emptyList()
         )
 
+    init {
+        // Reactively process PENDING rows while the app is open (foreground only).
+        viewModelScope.launch {
+            dao.observePendingTransactions().collect { pending ->
+                if (pending.isEmpty()) return@collect
+                _isCategorizing.value = true
+                try {
+                    aiProcessor.processPending()
+                } finally {
+                    _isCategorizing.value = false
+                }
+            }
+        }
+    }
+
     /** Saves a manually entered transaction (offline cash/UPI log). */
     fun addTransaction(transaction: UpiTransaction) {
         viewModelScope.launch { dao.insert(transaction) }
     }
 
-    /** Manual category reassignment from the category detail sheet. */
+    /** Manual category reassignment from the category detail sheet or AI inspector. */
     fun updateCategory(transaction: UpiTransaction, category: TransactionCategory) {
         viewModelScope.launch {
             dao.update(
@@ -46,42 +60,32 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    /**
-     * Refines PENDING transactions with Gemini Nano. Must run in the foreground
-     * (AICore blocks inference from background notification listeners).
-     */
+    /** Processes every PENDING transaction with on-device AI. Foreground only. */
     fun processPendingTransactions() {
-        if (_isCategorizing.value) return
         viewModelScope.launch {
             _isCategorizing.value = true
             try {
-                if (!aiCategorizer.isAvailable()) return@launch
+                aiProcessor.processPending()
+            } finally {
+                _isCategorizing.value = false
+            }
+        }
+    }
 
-                dao.getPendingTransactions().forEach { transaction ->
-                    val result = aiCategorizer.categorize(
-                        CategorizationInput(
-                            direction = if (transaction.direction == TransactionDirection.DEBIT.name) {
-                                TransactionDirection.DEBIT
-                            } else {
-                                TransactionDirection.CREDIT
-                            },
-                            merchantOrVpa = transaction.vpa ?: transaction.merchantName,
-                            rawMessage = transaction.rawMessage
-                        )
-                    )
-
-                    dao.update(
-                        if (result != null) {
-                            transaction.copy(
-                                merchantName = result.merchantName ?: transaction.merchantName,
-                                category = result.category.name,
-                                aiStatus = AiStatus.COMPLETED.name
-                            )
-                        } else {
-                            transaction.copy(aiStatus = AiStatus.FALLBACK.name)
-                        }
-                    )
-                }
+    /** Inspector action: reset a row to PENDING and re-run the AI on it immediately. */
+    fun rerunAi(transaction: UpiTransaction) {
+        viewModelScope.launch {
+            dao.update(
+                transaction.copy(
+                    aiStatus = AiStatus.PENDING.name,
+                    aiInputText = null,
+                    aiOutputText = null,
+                    aiEngineUsed = UpiTransaction.AI_ENGINE_PENDING
+                )
+            )
+            _isCategorizing.value = true
+            try {
+                aiProcessor.processById(transaction.id)
             } finally {
                 _isCategorizing.value = false
             }

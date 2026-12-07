@@ -11,7 +11,6 @@ import com.google.mlkit.genai.prompt.generateContentRequest
 import com.google.mlkit.genai.prompt.generateTypedContentRequest
 import com.google.mlkit.genai.schema.annotations.Generable
 import com.google.mlkit.genai.schema.annotations.Guide
-import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
 data class CategorizationInput(
@@ -22,7 +21,11 @@ data class CategorizationInput(
 
 data class CategorizationResult(
     val merchantName: String?,
-    val category: TransactionCategory
+    val category: TransactionCategory,
+    /** Exact prompt sent to the model, for the AI inspector. */
+    val inputText: String? = null,
+    /** Raw structured output returned by the model, for the AI inspector. */
+    val rawOutput: String? = null
 )
 
 interface TransactionCategorizer {
@@ -144,26 +147,23 @@ class GeminiNanoCategorizer : TransactionCategorizer {
 
     override suspend fun categorize(input: CategorizationInput): CategorizationResult? {
         val client = model() ?: return null
-        return try {
-            val request = generateContentRequest(TextPart(buildPrompt(input))) {
-                temperature = 0.2f
-                maxOutputTokens = 128
-            }
-            val response = client.generateContent(
-                generateTypedContentRequest(request, AiCategorization::class)
-            )
-            val ai = response.candidates.firstOrNull()?.response ?: return null
-            CategorizationResult(
-                merchantName = ai.merchantName.trim().takeIf { it.isNotEmpty() },
-                category = TransactionCategory.entries
-                    .firstOrNull { it.name == ai.category.trim().uppercase(Locale.ROOT) }
-                    ?: TransactionCategory.MISCELLANEOUS
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
+        val prompt = buildPrompt(input)
+        val request = generateContentRequest(TextPart(prompt)) {
+            temperature = 0.2f
+            maxOutputTokens = 128
         }
+        val response = client.generateContent(
+            generateTypedContentRequest(request, AiCategorization::class)
+        )
+        val ai = response.candidates.firstOrNull()?.response ?: return null
+        return CategorizationResult(
+            merchantName = ai.merchantName.trim().takeIf { it.isNotEmpty() },
+            category = TransactionCategory.entries
+                .firstOrNull { it.name == ai.category.trim().uppercase(Locale.ROOT) }
+                ?: TransactionCategory.MISCELLANEOUS,
+            inputText = prompt,
+            rawOutput = """{"merchantName":"${ai.merchantName}","category":"${ai.category}"}"""
+        )
     }
 
     private suspend fun model(): GenerativeModel? {
@@ -184,10 +184,18 @@ class GeminiNanoCategorizer : TransactionCategorizer {
     }
 
     private fun buildPrompt(input: CategorizationInput): String = buildString {
-        appendLine("Categorize this UPI transaction for a personal finance app in India.")
-        appendLine("Direction: ${input.direction.name}")
-        input.merchantOrVpa?.let { appendLine("Merchant or VPA: $it") }
-        appendLine("Message: ${input.rawMessage.take(400)}")
-        append("Return a short merchant display name and the best category.")
+        appendLine("Extract and categorize a UPI transaction for a personal finance app in India.")
+        appendLine("Direction: ${input.direction.name} (${if (input.direction == TransactionDirection.DEBIT) "money sent" else "money received"})")
+        input.merchantOrVpa?.let { appendLine("Regex pre-hint candidate name: $it") }
+        appendLine("Raw message: ${input.rawMessage.take(500)}")
+        appendLine()
+        appendLine("merchantName rules:")
+        appendLine("- DEBIT: the exact recipient/payee. CREDIT: the exact sender.")
+        appendLine("- Slash-delimited strings like UPI/DR/<UTR>/<NAME> or UPI/P2A/<UTR>/<NAME> use <NAME>.")
+        appendLine("- For VPA handles like name@bank, use the readable part (name).")
+        appendLine("- Map known businesses: BUNDL TECHNOLOGIES -> Swiggy, NETFLIX -> Netflix.")
+        appendLine("- Title-case person names: PRANAV PR -> Pranav Pr.")
+        appendLine("- NEVER return a single letter or a name shorter than 2 characters.")
+        append("category rules: pick the single best category from the allowed list.")
     }
 }

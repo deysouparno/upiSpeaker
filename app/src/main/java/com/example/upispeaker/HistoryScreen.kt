@@ -90,7 +90,8 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
     vm: TransactionViewModel = viewModel(),
     innerPadding: PaddingValues = PaddingValues(0.dp),
-    onMonthClick: (YearMonth) -> Unit = {}
+    onMonthClick: (YearMonth) -> Unit = {},
+    onTransactionClick: (UpiTransaction) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -131,7 +132,8 @@ fun HistoryScreen(
             TransactionList(
                 transactions = filteredTransactions,
                 bottomPadding = innerPadding.calculateBottomPadding(),
-                onMonthClick = onMonthClick
+                onMonthClick = onMonthClick,
+                onTransactionClick = onTransactionClick
             )
         }
         // Clear/Test are developer tools: never ship them in release builds.
@@ -245,7 +247,8 @@ private fun NotificationAccessCard(onGrant: () -> Unit) {
 private fun ColumnScope.TransactionList(
     transactions: List<UpiTransaction>,
     bottomPadding: Dp,
-    onMonthClick: (YearMonth) -> Unit
+    onMonthClick: (YearMonth) -> Unit,
+    onTransactionClick: (UpiTransaction) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -271,7 +274,11 @@ private fun ColumnScope.TransactionList(
                     )
                 }
                 items(monthTransactions, key = { it.id }) { txn ->
-                    PaymentTransactionItem(transaction = txn)
+                    PaymentTransactionItem(
+                        transaction = txn,
+                        onClick = { onTransactionClick(txn) },
+                        onLongClick = { onTransactionClick(txn) }
+                    )
                 }
             }
         }
@@ -426,7 +433,7 @@ private suspend fun insertRandomTestTransaction(
             UpiTransaction(
                 appName = appName,
                 amount = amount.toString(),
-                rawMessage = message,
+                rawInterceptedText = message,
                 direction = direction.name,
                 category = if (direction == TransactionDirection.DEBIT) {
                     TransactionCategory.entries.random().name

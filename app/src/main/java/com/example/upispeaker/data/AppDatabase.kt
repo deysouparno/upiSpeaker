@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [UpiTransaction::class], version = 3, exportSchema = false)
+@Database(entities = [UpiTransaction::class], version = 4, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
 
@@ -20,8 +20,9 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "upi_speaker_db"
                 )
-                    // Dev app: each schema change (v3 adds isManual/senderName) drops and
-                    // recreates the database instead of maintaining migrations.
+                    // Dev app: each schema change (v4 adds the AI telemetry fields and
+                    // renames rawMessage to rawInterceptedText) drops and recreates the
+                    // database instead of maintaining migrations.
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

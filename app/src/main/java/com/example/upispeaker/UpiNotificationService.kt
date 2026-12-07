@@ -17,15 +17,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/**
+ * Background capture only: this service never runs the AI model (AICore blocks
+ * notification listeners). It stores the raw intercepted text as PENDING rows;
+ * [ForegroundAiProcessor] does extraction + categorization when the app is open.
+ */
 class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnInitListener {
 
     private lateinit var tts: TextToSpeech
     private var isTtsInitialized = false
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val keywordCategorizer = InstantKeywordCategorizer()
-
-    /** When true, outgoing (debit) payments are announced aloud as well. */
-    private var speakSentPayments = false
 
     private val targetApps = mapOf(
         "net.one97.paytm" to "Paytm",
@@ -69,7 +70,7 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
         }
     }
 
-    /** Path A: UPI app notifications (Paytm, PhonePe, Google Pay, ...). */
+    /** Path A: UPI app notifications (Paytm, PhonePe, Google Pay, ...). Credits only. */
     private fun handleUpiAppNotification(packageName: String, sbn: StatusBarNotification) {
         val message = notificationMessage(sbn)
         val direction = SmsTransactionFilter.detectDirection(message) ?: return
@@ -77,46 +78,45 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
         // means the same payment can never be captured twice.
         if (direction != TransactionDirection.CREDIT) return
         val amount = SmsTransactionFilter.extractAmount(message) ?: return
+        val appName = targetApps[packageName] ?: packageName
 
-        persist(
-            appName = targetApps[packageName] ?: packageName,
+        speak(appName, amount)
+
+        save(
+            appName = appName,
             amount = amount,
             direction = direction,
-            rawMessage = message,
-            timestamp = sbn.postTime,
-            senderName = CreditSenderExtractor.extract(message)
+            rawInterceptedText = message,
+            timestamp = sbn.postTime
         )
     }
 
-    /** Path B: bank SMS notifications, no READ_SMS permission required. */
+    /** Path B: bank SMS notifications, no READ_SMS permission required. Debits only. */
     private fun handleSmsNotification(sbn: StatusBarNotification) {
         val (title, body) = notificationTitleAndBody(sbn)
         val parsed = SmsTransactionFilter.parse(body) ?: return
         if (parsed.direction != TransactionDirection.DEBIT) return
         val bankId = title.substringAfterLast('-').trim().ifBlank { "Bank SMS" }
 
-        persist(
+        save(
             appName = bankId,
             amount = parsed.amount,
             direction = parsed.direction,
-            rawMessage = parsed.maskedMessage,
+            rawInterceptedText = parsed.maskedMessage,
             timestamp = sbn.postTime,
             upiRefId = parsed.upiRefId,
-            vpa = parsed.vpa,
-            merchantOrVpa = parsed.merchantOrVpa
+            vpa = parsed.vpa
         )
     }
 
-    private fun persist(
+    private fun save(
         appName: String,
         amount: String,
         direction: TransactionDirection,
-        rawMessage: String,
+        rawInterceptedText: String,
         timestamp: Long,
         upiRefId: String? = null,
-        vpa: String? = null,
-        merchantOrVpa: String? = null,
-        senderName: String? = null
+        vpa: String? = null
     ) {
         serviceScope.launch {
             val dao = AppDatabase.getDatabase(applicationContext).transactionDao()
@@ -125,30 +125,11 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
             val existing = upiRefId?.let { dao.findByUpiRefId(it) }
                 ?: dao.findRecentDuplicate(direction.name, amount, timestamp, DUPLICATE_WINDOW_MS)
 
-            // Credits are incoming money: they are never categorized. Only debits
-            // (bank SMS) go through keyword + AI categorization.
-            val categorization = if (direction == TransactionDirection.DEBIT) {
-                keywordCategorizer.categorize(
-                    CategorizationInput(direction, merchantOrVpa ?: vpa, rawMessage)
-                )
-            } else {
-                null
-            }
-
             if (existing != null) {
                 dao.update(
                     existing.copy(
                         upiRefId = existing.upiRefId ?: upiRefId,
-                        vpa = existing.vpa ?: vpa,
-                        merchantName = existing.merchantName ?: categorization?.merchantName,
-                        category = if (categorization != null &&
-                            existing.category in GENERIC_CATEGORIES &&
-                            categorization.category.name !in GENERIC_CATEGORIES
-                        ) {
-                            categorization.category.name
-                        } else {
-                            existing.category
-                        }
+                        vpa = existing.vpa ?: vpa
                     )
                 )
                 return@launch
@@ -158,39 +139,31 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
                 UpiTransaction(
                     appName = appName,
                     amount = amount,
-                    rawMessage = rawMessage,
+                    rawInterceptedText = rawInterceptedText,
                     direction = direction.name,
-                    merchantName = categorization?.merchantName,
                     vpa = vpa,
                     upiRefId = upiRefId,
-                    senderName = senderName,
-                    category = categorization?.category?.name
-                        ?: TransactionCategory.MONEY_TRANSFER.name,
-                    aiStatus = if (direction == TransactionDirection.DEBIT) {
-                        AiStatus.PENDING.name
-                    } else {
-                        AiStatus.COMPLETED.name
-                    },
+                    category = TransactionCategory.MONEY_TRANSFER.name,
+                    aiStatus = AiStatus.PENDING.name,
+                    aiInputText = null,
+                    aiOutputText = null,
+                    aiEngineUsed = UpiTransaction.AI_ENGINE_PENDING,
                     timestamp = timestamp
                 )
             )
-
-            if (direction == TransactionDirection.CREDIT || speakSentPayments) {
-                speak(appName, amount, direction)
-            }
         }
     }
 
-    private fun speak(appName: String, amount: String, direction: TransactionDirection) {
+    private fun speak(appName: String, amount: String) {
         if (!isTtsInitialized) return
         val speakName = if (appName.contains("Paytm", ignoreCase = true)) "Pay T M" else appName
         val spokenAmount = amount.toDoubleOrNull()?.toLong()?.toString() ?: amount
-        val speechText = if (direction == TransactionDirection.CREDIT) {
-            "Rupees $spokenAmount received on $speakName"
-        } else {
-            "Rupees $spokenAmount sent via $speakName"
-        }
-        tts.speak(speechText, TextToSpeech.QUEUE_ADD, null, null)
+        tts.speak(
+            "Rupees $spokenAmount received on $speakName",
+            TextToSpeech.QUEUE_ADD,
+            null,
+            null
+        )
     }
 
     private fun notificationMessage(sbn: StatusBarNotification): String {
@@ -226,9 +199,5 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
 
     private companion object {
         const val DUPLICATE_WINDOW_MS = 90_000L
-        val GENERIC_CATEGORIES = setOf(
-            TransactionCategory.MONEY_TRANSFER.name,
-            TransactionCategory.MISCELLANEOUS.name
-        )
     }
 }

@@ -17,8 +17,11 @@ interface TransactionDao {
     @Query("SELECT * FROM upi_transactions ORDER BY timestamp DESC")
     fun getAllTransactions(): Flow<List<UpiTransaction>>
 
-    @Query("SELECT COUNT(*) FROM upi_transactions WHERE rawMessage = :rawMessage")
-    suspend fun countByMessage(rawMessage: String): Int
+    @Query("SELECT * FROM upi_transactions WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): UpiTransaction?
+
+    @Query("SELECT COUNT(*) FROM upi_transactions WHERE rawInterceptedText = :text")
+    suspend fun countByMessage(text: String): Int
 
     @Query("SELECT * FROM upi_transactions WHERE upiRefId = :upiRefId LIMIT 1")
     suspend fun findByUpiRefId(upiRefId: String): UpiTransaction?
@@ -37,10 +40,18 @@ interface TransactionDao {
 
     @Query(
         "SELECT * FROM upi_transactions " +
-            "WHERE aiStatus = 'PENDING' AND direction = 'DEBIT' " +
-            "ORDER BY timestamp DESC LIMIT 25"
+            "WHERE aiStatus = 'PENDING' AND isManual = 0 " +
+            "ORDER BY timestamp DESC"
     )
     suspend fun getPendingTransactions(): List<UpiTransaction>
+
+    /** Emits whenever a row enters/leaves PENDING, so the foreground processor reacts live. */
+    @Query(
+        "SELECT * FROM upi_transactions " +
+            "WHERE aiStatus = 'PENDING' AND isManual = 0 " +
+            "ORDER BY timestamp DESC"
+    )
+    fun observePendingTransactions(): Flow<List<UpiTransaction>>
 
     @Query("DELETE FROM upi_transactions")
     suspend fun clearAll()
