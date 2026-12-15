@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ui.components
 
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction

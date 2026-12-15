@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState

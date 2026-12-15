@@ -93,29 +93,33 @@ Money Transfer · Insurance · Bill Payments · Food · Shopping · Groceries ·
 
 ```
 app/src/main/java/com/example/upispeaker/
-  MainActivity.kt                 navigation + shared inspector
-  HomeScreen.kt                   dashboard
-  HistoryScreen.kt                transaction list
-  AiSpendSummaryScreen.kt         monthly breakdown
-  CategoryDetailScreen.kt         per-category payments
-  PaymentTransactionItem.kt       ledger row
-  BreakdownCard.kt                bar chart
-  UpiBottomBar.kt                 bottom nav + `+`
-  AddManualTransactionScreen.kt   manual entry + import entry point
-  SmsImportScreen.kt              SMS inbox picker (READ_SMS)
-  SmsInboxReader.kt               inbox query + sender labels
-  TransactionInspectorScreen.kt   AI inspector (full screen)
-  UpiNotificationService.kt       background capture (no AI), TTS
-  PendingCategorizationProcessor.kt  foreground-only AI batch for PENDING_AI rows
-  TransactionCategorizer.kt       keyword + Gemini Nano categorizer + bounded prompt
-  MerchantKnowledge.kt            merchant graph: resolution, retrieval, self-learning
-  SmsTransactionFilter.kt         bank SMS parser + privacy masking
-  CreditSenderExtractor.kt        credit sender name/number extraction
-  TransactionViewModel.kt         ViewModel
-  data/                           Room entity, DAO, database
-  ui/theme/                       colors, typography, theme
-  ui/Currency.kt                  INR formatting (tabular figures)
-app/src/test/                     unit tests
+  MainActivity.kt                 navigation + page stack
+  TransactionViewModel.kt         app state owner (Room → StateFlow, writes)
+  service/
+    UpiNotificationService.kt     background capture (no AI), TTS
+  parsing/
+    SmsTransactionFilter.kt       bank SMS parser + privacy masking
+    CreditSenderExtractor.kt      credit sender name/number extraction
+    TransactionTextHints.kt       UPI/DR/... name + fallback title-casing
+    SmsInboxReader.kt             inbox query + sender labels
+  ai/
+    TransactionCategorizer.kt     contract: input, result, availability, exception
+    CategorizationPrompt.kt       bounded prompt + message noise cleaning
+    GeminiNanoCategorizer.kt      Gemini Nano structured-output path
+    KeywordCategorizer.kt         offline keyword fallback
+    AiErrors.kt                   failure description + retry policy
+    PendingCategorizationProcessor.kt  foreground-only AI batch for PENDING_AI rows
+    MerchantKnowledge.kt          merchant graph: resolution, retrieval, self-learning
+  ui/
+    screens/                      Home, History, AiSpendSummary, CategoryDetail,
+                                  TransactionInspector, AddManualTransaction, SmsImport
+    components/                   PaymentTransactionItem, BreakdownCard, UpiBottomBar
+    CategoryUi.kt                 category icon mapping
+    Currency.kt                   INR formatting (tabular figures)
+    CurrencyAmount.kt             hero amount with vertical currency transition
+    theme/                        colors, typography, theme
+  data/                           Room entity, DAO, database, migrations
+app/src/test/                     unit tests (mirrors the packages above)
 ```
 
 ## Privacy

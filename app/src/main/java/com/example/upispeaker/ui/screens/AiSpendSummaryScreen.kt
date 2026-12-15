@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -46,6 +46,7 @@ import com.example.upispeaker.data.UpiTransaction
 import com.example.upispeaker.data.yearMonth
 import com.example.upispeaker.ui.amountValue
 import com.example.upispeaker.ui.categoryEnum
+import com.example.upispeaker.ui.categoryIcon
 import com.example.upispeaker.ui.formatCurrency
 import com.example.upispeaker.ui.formatCurrencyCompact
 import com.example.upispeaker.ui.theme.CardOverlineStyle

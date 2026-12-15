@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.parsing
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

@@ -36,6 +36,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.upispeaker.ui.components.UpiBottomBar
+import com.example.upispeaker.ui.screens.AddManualTransactionScreen
+import com.example.upispeaker.ui.screens.AddTransactionOptionSheet
+import com.example.upispeaker.ui.screens.AiSpendSummaryScreen
+import com.example.upispeaker.ui.screens.CategoryDetailScreen
+import com.example.upispeaker.ui.screens.HistoryScreen
+import com.example.upispeaker.ui.screens.HomeScreen
+import com.example.upispeaker.ui.screens.SmsImportScreen
+import com.example.upispeaker.ui.screens.TransactionInspectorScreen
 import com.example.upispeaker.data.TransactionCategory
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction

@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ai
 
 import com.example.upispeaker.data.CategorizationStatus
 import com.example.upispeaker.data.MerchantRuleDao
@@ -6,6 +6,7 @@ import com.example.upispeaker.data.MerchantRuleEntity
 import com.example.upispeaker.data.TransactionDao
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
+import com.example.upispeaker.parsing.TransactionTextHints
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -186,53 +187,5 @@ class PendingCategorizationProcessor(
     private companion object {
         /** A self-learned node that never fired in three months was a bad guess. */
         const val STALE_RULE_AGE_MS = 90L * 24 * 60 * 60 * 1000
-    }
-}
-
-/**
- * Errors that only mean "try again when the app is in the foreground / the model is ready".
- * Everything else is a real failure and is surfaced in the inspector.
- */
-internal fun isRetryableAiError(error: String): Boolean =
-    error.contains("background", ignoreCase = true) ||
-        error.contains("not_available", ignoreCase = true) ||
-        Regex("""\berrorCode=8\b""").containsMatchIn(error)
-
-/**
- * Regex pre-hints for Indian bank/UPI message formats, used both as prompt context
- * and as a fallback when the model returns junk.
- */
-internal object TransactionTextHints {
-
-    // "UPI/DR/D619650915942/PRANAV PR" or "UPI/P2A/123456789012/SOME NAME"
-    private val slashUpi = Regex(
-        """UPI/(?:DR|CR|P2A|P2M)/([A-Za-z0-9]+)/([^/\n]+)""",
-        RegexOption.IGNORE_CASE
-    )
-
-    fun extractName(rawText: String, direction: TransactionDirection): String? {
-        slashUpi.find(rawText)?.groupValues?.get(2)?.let { candidate ->
-            normalizeName(candidate)?.let { return it }
-        }
-        return if (direction == TransactionDirection.CREDIT) {
-            CreditSenderExtractor.extract(rawText)
-        } else {
-            null
-        }
-    }
-
-    /**
-     * Title-cases a raw name and rejects junk: "PRANAV PR" -> "Pranav Pr",
-     * "S" -> null (never a single letter).
-     */
-    fun normalizeName(raw: String): String? {
-        val cleaned = raw
-            .replace(Regex("""\s+"""), " ")
-            .trim()
-            .trimEnd('.', ',', '-', ':', ';', '/')
-        if (cleaned.count { it.isLetter() } < 2) return null
-        return cleaned.split(' ').joinToString(" ") { word ->
-            word.lowercase().replaceFirstChar { it.uppercase() }
-        }
     }
 }

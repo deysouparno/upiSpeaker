@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ui.screens
 
 import android.Manifest
 import android.content.Context
@@ -53,9 +53,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.upispeaker.ai.CategorizationInput
+import com.example.upispeaker.ai.InstantKeywordCategorizer
 import com.example.upispeaker.data.CategorizationStatus
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
+import com.example.upispeaker.parsing.InboxSms
+import com.example.upispeaker.parsing.SmsInboxReader
+import com.example.upispeaker.parsing.SmsTransactionFilter
+import com.example.upispeaker.parsing.senderLabel
 import com.example.upispeaker.ui.formatCurrencyCompact
 import com.example.upispeaker.ui.theme.AmountPillStyle
 import com.example.upispeaker.ui.theme.LocalExtendedColors

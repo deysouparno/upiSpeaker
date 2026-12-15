@@ -3,6 +3,10 @@ package com.example.upispeaker
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.upispeaker.ai.MerchantGraph
+import com.example.upispeaker.ai.PendingCategorizationProcessor
+import com.example.upispeaker.ai.categorizationInput
+import com.example.upispeaker.ai.planUserCorrection
 import com.example.upispeaker.data.AppDatabase
 import com.example.upispeaker.data.CategorizationStatus
 import com.example.upispeaker.data.MerchantRuleEntity

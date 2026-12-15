@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ai
 
 import com.example.upispeaker.data.MerchantRuleEntity
 import com.example.upispeaker.data.MerchantRuleEntity.Companion.DIRECTION_ANY

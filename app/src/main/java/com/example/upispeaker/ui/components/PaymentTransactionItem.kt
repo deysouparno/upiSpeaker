@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -28,12 +28,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.upispeaker.R
 import com.example.upispeaker.data.CategorizationStatus
 import com.example.upispeaker.data.TransactionCategory
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
 import com.example.upispeaker.ui.amountValue
 import com.example.upispeaker.ui.categoryEnum
+import com.example.upispeaker.ui.categoryIcon
 import com.example.upispeaker.ui.formatCurrencyCompact
 import com.example.upispeaker.ui.theme.AmountPillStyle
 import com.example.upispeaker.ui.theme.LocalExtendedColors

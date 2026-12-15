@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.parsing
 
 import android.content.Context
 import android.provider.Telephony

@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable

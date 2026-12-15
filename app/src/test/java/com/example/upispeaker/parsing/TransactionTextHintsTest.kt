@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.parsing
 
 import com.example.upispeaker.data.TransactionDirection
 import org.junit.Assert.assertEquals

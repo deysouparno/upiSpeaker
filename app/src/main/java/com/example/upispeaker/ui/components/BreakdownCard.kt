@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing

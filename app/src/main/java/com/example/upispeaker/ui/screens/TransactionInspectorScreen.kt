@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke

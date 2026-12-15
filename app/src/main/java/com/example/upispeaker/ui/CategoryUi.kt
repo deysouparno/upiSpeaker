@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong

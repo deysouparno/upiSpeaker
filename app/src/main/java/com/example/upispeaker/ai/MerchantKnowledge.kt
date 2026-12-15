@@ -1,4 +1,4 @@
-package com.example.upispeaker
+package com.example.upispeaker.ai
 
 import com.example.upispeaker.data.MerchantRuleEntity
 import com.example.upispeaker.data.MerchantRuleEntity.Companion.DIRECTION_ANY
@@ -7,6 +7,7 @@ import com.example.upispeaker.data.MerchantRuleEntity.Companion.SOURCE_USER
 import com.example.upispeaker.data.TransactionCategory
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
+import com.example.upispeaker.parsing.TransactionTextHints
 import java.util.Locale
 import kotlin.math.min
 
