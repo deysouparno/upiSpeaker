@@ -5,12 +5,12 @@ import android.provider.Telephony
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** One received SMS that already passed [SmsTransactionFilter]. */
+/** One received SMS. [parsed] is null only for a message the strict filter rejected. */
 data class InboxSms(
     val sender: String,
     val body: String,
     val timestamp: Long,
-    val parsed: ParsedSmsTransaction
+    val parsed: ParsedSmsTransaction?
 )
 
 /**
@@ -33,21 +33,29 @@ internal fun senderLabel(raw: String): String {
  */
 object SmsInboxReader {
 
-    suspend fun load(context: Context, limit: Int = 300): List<InboxSms> =
+    /**
+     * @param includeUnparsed keep messages the strict filter rejected. The picker's
+     * "all messages" view needs them so a new bank wording can still be imported.
+     */
+    suspend fun load(
+        context: Context,
+        limit: Int = 300,
+        includeUnparsed: Boolean = false
+    ): List<InboxSms> =
         withContext(Dispatchers.IO) {
             val rows = query(context, "${Telephony.Sms.DATE} DESC LIMIT $limit")
                 ?: query(context, "${Telephony.Sms.DATE} DESC")
                 ?: return@withContext emptyList()
 
             rows.mapNotNull { row ->
-                SmsTransactionFilter.parse(row.body)?.let { parsed ->
-                    InboxSms(
-                        sender = row.sender,
-                        body = row.body,
-                        timestamp = row.timestamp,
-                        parsed = parsed
-                    )
-                }
+                val parsed = SmsTransactionFilter.parse(row.body)
+                if (parsed == null && !includeUnparsed) return@mapNotNull null
+                InboxSms(
+                    sender = row.sender,
+                    body = row.body,
+                    timestamp = row.timestamp,
+                    parsed = parsed
+                )
             }
         }
 

@@ -30,7 +30,12 @@ object SmsTransactionFilter {
         Regex("""\b(\d{12})\b""")
     )
 
-    private val debitKeywords = listOf("debited", "deducted", "spent", "paid", "sent", "transferred")
+    private val debitKeywords = listOf(
+        "debited", "deducted", "spent", "paid", "sent", "transferred",
+        // Credit-card spend phrasing carries no "debited"/"spent": HDFC sends
+        // "A transaction of Rs. X was made using your ... Credit Card at <merchant>".
+        "was made", "made using"
+    )
     private val creditKeywords = listOf("credited", "received", "deposited")
     private val keywordRegexes = (debitKeywords + creditKeywords)
         .associateWith { Regex("""\b${Regex.escape(it)}\b""", RegexOption.IGNORE_CASE) }
@@ -55,16 +60,38 @@ object SmsTransactionFilter {
         // verb instead, which still rejects price-only promotional messages.
         if (!amountNearTransactionVerb(message)) return null
 
-        val maskedMessage = maskAccountNumbers(message)
-        val vpa = vpaRegex.find(maskedMessage)?.value
-        val upiRefId = extractUpiRefId(maskedMessage)
-        val merchantOrVpa = extractMerchant(maskedMessage, direction, vpa)
+        return assemble(maskAccountNumbers(message), direction, amount)
+    }
 
+    /**
+     * Best-effort extraction for the SMS picker's "all messages" mode, where the user
+     * explicitly vouches for a message the strict filter rejected (a bank inventing new
+     * wording should never make a payment unimportable).
+     *
+     * Skips the OTP/failed and verb-proximity gates but still requires a readable amount,
+     * so this can never produce a zero-value transaction. Direction defaults to DEBIT when
+     * the text carries no verb at all.
+     */
+    fun parseLenient(text: String): ParsedSmsTransaction? {
+        val message = text.trim()
+        if (message.isEmpty()) return null
+        val maskedMessage = maskAccountNumbers(message)
+        val amount = extractAmount(maskedMessage) ?: return null
+        val direction = detectDirection(maskedMessage) ?: TransactionDirection.DEBIT
+        return assemble(maskedMessage, direction, amount)
+    }
+
+    private fun assemble(
+        maskedMessage: String,
+        direction: TransactionDirection,
+        amount: String
+    ): ParsedSmsTransaction {
+        val vpa = vpaRegex.find(maskedMessage)?.value
         return ParsedSmsTransaction(
             amount = amount,
             direction = direction,
-            upiRefId = upiRefId,
-            merchantOrVpa = merchantOrVpa,
+            upiRefId = extractUpiRefId(maskedMessage),
+            merchantOrVpa = extractMerchant(maskedMessage, direction, vpa),
             vpa = vpa,
             maskedMessage = maskedMessage
         )

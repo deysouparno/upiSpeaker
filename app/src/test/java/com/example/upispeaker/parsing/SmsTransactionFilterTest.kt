@@ -89,6 +89,53 @@ class SmsTransactionFilterTest {
     }
 
     @Test
+    fun hdfcCreditCardUpiSpend_isParsed() {
+        val sms = "A transaction of Rs. 276.39 was made using your HDFC Bank Pixel Play Credit Card " +
+            "at zomato.eternaltsp.payu@hdfcbank via UPI 620260190851 on 15/12/26 at 21:37. " +
+            "Not you? Block your Card: https://1.hdfc.bank.in/HDFCBK/s/5X6BPYmq or " +
+            "SMS BLOCKPCC 0516 to 8433642286"
+
+        val parsed = SmsTransactionFilter.parse(sms)!!
+
+        assertEquals("276.39", parsed.amount)
+        assertEquals(TransactionDirection.DEBIT, parsed.direction)
+        assertEquals("620260190851", parsed.upiRefId)
+        assertEquals("zomato.eternaltsp.payu@hdfcbank", parsed.vpa)
+    }
+
+    @Test
+    fun lenientParser_acceptsAMessageTheStrictFilterRejects() {
+        // No debit/credit verb at all: the strict filter drops it, the picker must not.
+        val sms = "Your HDFC Bank Pixel Play Credit Card statement shows a transaction of " +
+            "Rs. 276.39 at zomato on 15/12/26 at 21:37."
+
+        assertNull(SmsTransactionFilter.parse(sms))
+
+        val parsed = SmsTransactionFilter.parseLenient(sms)!!
+
+        assertEquals("276.39", parsed.amount)
+        assertEquals(TransactionDirection.DEBIT, parsed.direction)
+    }
+
+    @Test
+    fun lenientParser_keepsADetectedCreditDirection() {
+        val parsed = SmsTransactionFilter.parseLenient(
+            "Rs 500.00 received from HDFC Bank as a reward on your card."
+        )!!
+
+        assertEquals(TransactionDirection.CREDIT, parsed.direction)
+    }
+
+    @Test
+    fun lenientParser_stillRequiresAnAmount() {
+        assertNull(
+            SmsTransactionFilter.parseLenient(
+                "Your HDFC Bank Credit Card statement for December is now available."
+            )
+        )
+    }
+
+    @Test
     fun priceOnlyPromotion_isIgnored() {
         assertNull(SmsTransactionFilter.parse("Get Rs 111.05 off on your next order. Offer valid today."))
     }

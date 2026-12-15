@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -108,6 +109,7 @@ fun HomeScreen(
             )
         }
         item { CollectionCard(credited = credited, debited = debited) }
+        item { OfflineBanner() }
         item { AiSpendSummaryCard(transactions = transactions, onClick = onOpenSpendSummary) }
         item { BreakdownCard(transactions = transactions) }
         item { RecentPaymentsHeader(onViewAll = onViewAll) }
@@ -237,6 +239,54 @@ private fun CollectionCard(credited: List<UpiTransaction>, debited: List<UpiTran
                     style = MaterialTheme.typography.titleSmall.tabularFigures(),
                     fontWeight = FontWeight.Bold,
                     color = extended.debitText
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Quiet trust strip: the whole pipeline is on-device, which is the argument for granting
+ * notification access. Kept to two short lines so it never competes with the hero card.
+ */
+@Composable
+private fun OfflineBanner() {
+    val extended = LocalExtendedColors.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, extended.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    "Fully offline",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "Notifications are read on this phone. Nothing is sent anywhere.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

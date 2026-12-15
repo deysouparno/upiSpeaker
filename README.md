@@ -8,7 +8,7 @@ An offline-first Android app that turns UPI payment notifications into a spoken,
   - Credits from UPI apps (Paytm, PhonePe, PhonePe Business, Google Pay, Google Pay Business, Paytm Business)
   - Debits from SMS apps (Google Messages, Samsung Messages, AOSP/Xiaomi/Oppo/Vivo/Realme Messages, OnePlus Messages, SMS Organizer)
   - Background capture needs no SMS permission: bank SMS are read from existing message notifications
-  - Optional **Import from SMS** picker (Add → Import from SMS) reads the inbox with `READ_SMS` and turns a chosen message into a transaction
+  - Optional **Import from SMS** picker (Add → Import from SMS) reads the inbox with `READ_SMS` and turns a chosen message into a transaction. It lists detected transactions by default, with an **All messages** toggle for bank wording the regex filter doesn't recognise yet
   - OTP / failed / declined / balance / promotional messages are filtered out
   - Bank account numbers are masked before storage or AI processing
   - 90-second + UPI-ref deduplication; UPI-app credits and bank-SMS debits can't both record the same payment

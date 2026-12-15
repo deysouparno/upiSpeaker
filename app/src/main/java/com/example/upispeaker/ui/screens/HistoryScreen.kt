@@ -5,29 +5,23 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +67,7 @@ import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
 import com.example.upispeaker.data.yearMonth
 import com.example.upispeaker.service.UpiNotificationService
+import com.example.upispeaker.ui.components.SegmentedFilter
 import com.example.upispeaker.ui.components.TransactionLedgerCard
 import com.example.upispeaker.ui.formatCurrencyCompact
 import com.example.upispeaker.ui.theme.LocalExtendedColors
@@ -133,7 +127,12 @@ fun HistoryScreen(
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
             HistoryHeader(isCategorizing = isCategorizing)
-            FilterBar(selected = filter, onSelect = { filter = it })
+            SegmentedFilter(
+                options = HistoryFilter.entries.map { it.label },
+                selectedIndex = filter.ordinal,
+                onSelect = { filter = HistoryFilter.entries[it] },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            )
             if (!hasPermission) {
                 NotificationAccessCard(
                     onGrant = {
@@ -182,60 +181,6 @@ private fun HistoryHeader(isCategorizing: Boolean) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FilterBar(selected: HistoryFilter, onSelect: (HistoryFilter) -> Unit) {
-    val options = HistoryFilter.entries
-    val selectedIndex = options.indexOf(selected)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(3.dp)
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(36.dp)) {
-            val tabWidth = maxWidth / options.size
-            val indicatorOffset by animateDpAsState(
-                targetValue = tabWidth * selectedIndex.toFloat(),
-                animationSpec = spring(stiffness = 480f, dampingRatio = 0.85f),
-                label = "filterPill"
-            )
-            Box(
-                modifier = Modifier
-                    .offset(x = indicatorOffset)
-                    .width(tabWidth)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-            Row(modifier = Modifier.fillMaxSize()) {
-                options.forEach { filter ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable { onSelect(filter) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = filter.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (filter == selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1
-                        )
-                    }
-                }
             }
         }
     }

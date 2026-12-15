@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,9 +60,11 @@ import com.example.upispeaker.data.CategorizationStatus
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
 import com.example.upispeaker.parsing.InboxSms
+import com.example.upispeaker.parsing.ParsedSmsTransaction
 import com.example.upispeaker.parsing.SmsInboxReader
 import com.example.upispeaker.parsing.SmsTransactionFilter
 import com.example.upispeaker.parsing.senderLabel
+import com.example.upispeaker.ui.components.SegmentedFilter
 import com.example.upispeaker.ui.formatCurrencyCompact
 import com.example.upispeaker.ui.theme.AmountPillStyle
 import com.example.upispeaker.ui.theme.LocalExtendedColors
@@ -97,13 +100,16 @@ fun SmsImportScreen(
 
     var loading by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf(emptyList<InboxSms>()) }
-    LaunchedEffect(granted) {
+    // Filtered by default: "all messages" is the escape hatch for bank wording we can't
+    // parse yet, not the normal view.
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(granted, showAll) {
         if (!granted) {
             loading = false
             return@LaunchedEffect
         }
         loading = true
-        messages = SmsInboxReader.load(context)
+        messages = SmsInboxReader.load(context, includeUnparsed = showAll)
         loading = false
     }
 
@@ -117,6 +123,14 @@ fun SmsImportScreen(
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
     ) {
         ImportTopBar(onBack = onBack)
+        if (granted) {
+            SegmentedFilter(
+                options = listOf("Transactions", "All messages"),
+                selectedIndex = if (showAll) 1 else 0,
+                onSelect = { showAll = it == 1 },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
         when {
             !granted -> SmsPermissionPrompt(
                 onGrant = { permissionLauncher.launch(Manifest.permission.READ_SMS) },
@@ -135,7 +149,11 @@ fun SmsImportScreen(
                         modifier = Modifier.size(32.dp)
                     )
                     Text(
-                        "No transaction messages found in the inbox.",
+                        if (showAll) {
+                            "No messages found in the inbox."
+                        } else {
+                            "No transaction messages found in the inbox."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -148,16 +166,21 @@ fun SmsImportScreen(
             ) {
                 item {
                     Text(
-                        "Tap a message to add it as a transaction. Only messages with a detected " +
-                            "amount are listed; the on-device AI then picks the category.",
+                        text = if (showAll) {
+                            "Showing every message in the inbox. Pick one only if it is a " +
+                                "payment; rows without a readable amount can't be imported."
+                        } else {
+                            "Tap a message to add it as a transaction. Only messages with a " +
+                                "detected amount are listed; the on-device AI then picks the category."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 items(messages) { sms ->
-                    InboxSmsCard(sms = sms) {
+                    InboxSmsCard(sms = sms) { draft ->
                         scope.launch {
-                            onPick(sms.toTransaction(keywordCategorizer))
+                            onPick(sms.toTransaction(keywordCategorizer, draft))
                         }
                     }
                 }
@@ -223,16 +246,17 @@ private fun SmsPermissionPrompt(onGrant: () -> Unit, onOpenSettings: () -> Unit)
 }
 
 @Composable
-private fun InboxSmsCard(sms: InboxSms, onClick: () -> Unit) {
+private fun InboxSmsCard(sms: InboxSms, onPick: (ParsedSmsTransaction) -> Unit) {
     val extended = LocalExtendedColors.current
-    val isDebit = sms.parsed.direction == TransactionDirection.DEBIT
-    val amount = sms.parsed.amount.toDoubleOrNull() ?: 0.0
+    // Strict parse, or the best-effort fallback for "all messages" rows.
+    val draft = sms.draft()
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, extended.cardBorder),
-        onClick = onClick,
+        onClick = { draft?.let(onPick) },
+        enabled = draft != null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -254,16 +278,32 @@ private fun InboxSmsCard(sms: InboxSms, onClick: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isDebit) extended.debitContainer else extended.creditContainer
-                ) {
-                    Text(
-                        text = "${if (isDebit) "-" else "+"} ${formatCurrencyCompact(amount)}",
-                        color = if (isDebit) extended.debitText else extended.creditText,
-                        style = AmountPillStyle.tabularFigures(),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                if (draft == null) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = "No amount",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = AmountPillStyle,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                } else {
+                    val isDebit = draft.direction == TransactionDirection.DEBIT
+                    val amount = draft.amount.toDoubleOrNull() ?: 0.0
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isDebit) extended.debitContainer else extended.creditContainer
+                    ) {
+                        Text(
+                            text = "${if (isDebit) "-" else "+"} ${formatCurrencyCompact(amount)}",
+                            color = if (isDebit) extended.debitText else extended.creditText,
+                            style = AmountPillStyle.tabularFigures(),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
             Text(
@@ -276,6 +316,10 @@ private fun InboxSmsCard(sms: InboxSms, onClick: () -> Unit) {
         }
     }
 }
+
+/** Strict parse, falling back to best-effort extraction for unfiltered messages. */
+private fun InboxSms.draft(): ParsedSmsTransaction? =
+    parsed ?: SmsTransactionFilter.parseLenient(body)
 
 private val smsDateFormatter = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
 
@@ -293,28 +337,29 @@ private fun Context.openAppSettings() {
 }
 
 private suspend fun InboxSms.toTransaction(
-    keywordCategorizer: InstantKeywordCategorizer
+    keywordCategorizer: InstantKeywordCategorizer,
+    draft: ParsedSmsTransaction
 ): UpiTransaction {
-    val direction = parsed.direction
+    val direction = draft.direction
     val isDebit = direction == TransactionDirection.DEBIT
     val keyword = keywordCategorizer.categorize(
         CategorizationInput(
             direction = direction,
-            merchantOrVpa = parsed.merchantOrVpa ?: parsed.vpa,
-            rawMessage = parsed.maskedMessage
+            merchantOrVpa = draft.merchantOrVpa ?: draft.vpa,
+            rawMessage = draft.maskedMessage
         )
     )
-    val name = parsed.merchantOrVpa ?: keyword.merchantName
+    val name = draft.merchantOrVpa ?: keyword.merchantName
 
     return UpiTransaction(
         appName = senderLabel(sender),
-        amount = parsed.amount,
-        rawInterceptedText = parsed.maskedMessage,
+        amount = draft.amount,
+        rawInterceptedText = draft.maskedMessage,
         direction = direction.name,
         merchantName = if (isDebit) name else null,
         senderName = if (isDebit) null else name,
-        vpa = parsed.vpa,
-        upiRefId = parsed.upiRefId,
+        vpa = draft.vpa,
+        upiRefId = draft.upiRefId,
         category = keyword.category.name,
         // Queued for the foreground AI run, exactly like a captured notification.
         categorizationStatus = CategorizationStatus.PENDING_AI.name,
