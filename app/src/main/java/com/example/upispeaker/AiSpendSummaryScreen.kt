@@ -1,8 +1,10 @@
 package com.example.upispeaker
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,17 +12,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,6 +48,7 @@ import com.example.upispeaker.ui.amountValue
 import com.example.upispeaker.ui.categoryEnum
 import com.example.upispeaker.ui.formatCurrency
 import com.example.upispeaker.ui.formatCurrencyCompact
+import com.example.upispeaker.ui.theme.CardOverlineStyle
 import com.example.upispeaker.ui.theme.LocalExtendedColors
 import com.example.upispeaker.ui.theme.tabularFigures
 import java.time.YearMonth
@@ -124,6 +134,7 @@ fun AiSpendSummaryScreen(
 
 @Composable
 private fun AiSpendTopBar(month: YearMonth, onBack: () -> Unit) {
+    val extended = LocalExtendedColors.current
     Row(
         modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -132,11 +143,29 @@ private fun AiSpendTopBar(month: YearMonth, onBack: () -> Unit) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
         }
         Column {
-            Text(
-                text = "AI Spend Summary",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = extended.aiInsightContainer,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = extended.aiInsightAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = "AI Spend Summary",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
             Text(
                 text = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
                 style = MaterialTheme.typography.bodySmall,
@@ -156,10 +185,14 @@ private fun MonthSummaryCard(
     val extended = LocalExtendedColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, extended.cardBorderStrong)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, extended.cardBorder)
     ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             SummaryColumn(
                 label = "Total Received",
                 amount = received,
@@ -167,6 +200,12 @@ private fun MonthSummaryCard(
                 color = extended.creditText,
                 horizontalAlignment = Alignment.Start,
                 modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(58.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
             )
             SummaryColumn(
                 label = "Total Spent",
@@ -196,15 +235,13 @@ private fun SummaryColumn(
     ) {
         Text(
             text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 1.sp,
+            style = CardOverlineStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = formatCurrency(amount),
-            style = MaterialTheme.typography.headlineSmall.tabularFigures(),
-            fontWeight = FontWeight.Bold,
-            fontSize = 20.sp,
+            style = MaterialTheme.typography.titleLarge.tabularFigures(),
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = color
@@ -224,8 +261,15 @@ private fun CategorySpendingCard(
     onClick: () -> Unit
 ) {
     val extended = LocalExtendedColors.current
+    val iconTint = when (item.category) {
+        TransactionCategory.BILL_PAYMENTS,
+        TransactionCategory.MONEY_TRANSFER -> extended.debitText
+
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = BorderStroke(1.dp, extended.cardBorder)
     ) {
@@ -238,8 +282,8 @@ private fun CategorySpendingCard(
                 Icon(
                     imageVector = categoryIcon(item.category),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.height(20.dp)
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(item.category.displayName, style = MaterialTheme.typography.titleSmall)
@@ -286,20 +330,32 @@ private fun CategorySpendingCard(
 @Composable
 private fun EmptyMonthSpending() {
     val extended = LocalExtendedColors.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, extended.cardBorder)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.fillMaxWidth().padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("No spending this month")
+            Icon(
+                Icons.Rounded.PieChart,
+                contentDescription = null,
+                tint = extended.textMuted,
+                modifier = Modifier.size(30.dp)
+            )
+            Text(
+                "No spending this month",
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Text(
                 "Debit payments will be grouped by category here",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
         }
     }

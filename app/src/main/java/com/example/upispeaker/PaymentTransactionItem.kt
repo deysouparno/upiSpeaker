@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,19 +28,57 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.upispeaker.data.AiStatus
+import com.example.upispeaker.data.CategorizationStatus
 import com.example.upispeaker.data.TransactionCategory
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
 import com.example.upispeaker.ui.amountValue
 import com.example.upispeaker.ui.categoryEnum
 import com.example.upispeaker.ui.formatCurrencyCompact
+import com.example.upispeaker.ui.theme.AmountPillStyle
 import com.example.upispeaker.ui.theme.LocalExtendedColors
 import com.example.upispeaker.ui.theme.UpiSpeakerTheme
 import com.example.upispeaker.ui.theme.tabularFigures
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/**
+ * A month (or the recent-payments list) rendered as one continuous ledger card.
+ * Rows are separated by a hairline inset to the start of the transaction title, while
+ * each row keeps its own click target.
+ */
+@Composable
+fun TransactionLedgerCard(
+    transactions: List<UpiTransaction>,
+    onClick: (UpiTransaction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val extended = LocalExtendedColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, extended.cardBorder),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column {
+            transactions.forEachIndexed { index, transaction ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        thickness = 0.75.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(start = 68.dp)
+                    )
+                }
+                PaymentTransactionItem(
+                    transaction = transaction,
+                    onClick = { onClick(transaction) },
+                    onLongClick = { onClick(transaction) }
+                )
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -50,46 +90,39 @@ fun PaymentTransactionItem(
     val extended = LocalExtendedColors.current
     val isDebit = transaction.direction == TransactionDirection.DEBIT.name
     val category = transaction.categoryEnum()
+    val clickModifier = if (onClick != null || onLongClick != null) {
+        Modifier.combinedClickable(
+            onClick = { onClick?.invoke() },
+            onLongClick = { onLongClick?.invoke() }
+        )
+    } else {
+        Modifier
+    }
 
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, extended.cardBorder),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (onClick != null || onLongClick != null) {
-                    Modifier.combinedClickable(
-                        onClick = { onClick?.invoke() },
-                        onLongClick = { onLongClick?.invoke() }
-                    )
-                } else {
-                    Modifier
-                }
-            )
+            .then(clickModifier)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (isDebit) {
-                CategoryBadge(category = category)
-            } else {
-                UpiAppBadge(appName = transaction.appName)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title(transaction, isDebit),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                SubtitleRow(transaction = transaction, isDebit = isDebit, category = category)
-            }
-            AmountPill(amount = transaction.amountValue(), isDebit = isDebit)
+        if (isDebit) {
+            CategoryBadge(category = category)
+        } else {
+            UpiAppBadge(appName = transaction.appName)
         }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title(transaction, isDebit),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            SubtitleRow(transaction = transaction, isDebit = isDebit, category = category)
+        }
+        AmountPill(amount = transaction.amountValue(), isDebit = isDebit)
     }
 }
 
@@ -128,7 +161,7 @@ private fun SubtitleRow(
             modifier = Modifier.weight(1f, fill = false)
         )
         when {
-            transaction.aiStatus == AiStatus.PENDING.name -> AnalyzingBadge()
+            transaction.categorizationStatus == CategorizationStatus.PENDING_AI.name -> AnalyzingBadge()
             transaction.isManual -> ManualBadge(transaction = transaction)
         }
     }
@@ -139,13 +172,13 @@ private fun AnalyzingBadge() {
     val extended = LocalExtendedColors.current
     Surface(
         shape = RoundedCornerShape(4.dp),
-        color = extended.aiAccent.copy(alpha = 0.14f)
+        color = extended.aiInsightContainer
     ) {
         Text(
             text = "Analyzing…",
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
-            color = extended.aiAccent,
+            color = extended.aiInsightAccent,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
         )
     }
@@ -153,11 +186,9 @@ private fun AnalyzingBadge() {
 
 @Composable
 private fun ManualBadge(transaction: UpiTransaction) {
-    val extended = LocalExtendedColors.current
     Surface(
         shape = RoundedCornerShape(4.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, extended.cardBorder)
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Text(
             text = if (transaction.appName == "Cash") "Offline" else "Manual",
@@ -172,24 +203,31 @@ private fun ManualBadge(transaction: UpiTransaction) {
 @Composable
 private fun UpiAppBadge(appName: String) {
     val extended = LocalExtendedColors.current
+    val brandIcon = brandIconFor(appName)
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, extended.cardBorderStrong),
-        modifier = Modifier.size(40.dp)
+        modifier = Modifier.size(42.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (appName == "Cash") {
-                Icon(
-                    imageVector = Icons.Outlined.Payments,
+            when {
+                appName.equals("Cash", ignoreCase = true) -> Icon(
+                    imageVector = Icons.Rounded.Payments,
                     contentDescription = appName,
                     tint = extended.creditText,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
-            } else {
-                Icon(
-                    painter = painterResource(id = iconFor(appName)),
+
+                brandIcon != null -> Icon(
+                    painter = painterResource(id = brandIcon),
                     contentDescription = appName,
+                    modifier = Modifier.size(24.dp)
+                )
+
+                else -> Icon(
+                    imageVector = Icons.Rounded.AccountBalance,
+                    contentDescription = appName,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -200,18 +238,23 @@ private fun UpiAppBadge(appName: String) {
 @Composable
 private fun CategoryBadge(category: TransactionCategory) {
     val extended = LocalExtendedColors.current
+    val tint = when (category) {
+        TransactionCategory.BILL_PAYMENTS,
+        TransactionCategory.MONEY_TRANSFER -> extended.debitText
+
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, extended.cardBorderStrong),
-        modifier = Modifier.size(40.dp)
+        modifier = Modifier.size(42.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = categoryIcon(category),
                 contentDescription = category.displayName,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                tint = tint,
+                modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -221,63 +264,65 @@ private fun CategoryBadge(category: TransactionCategory) {
 private fun AmountPill(amount: Double, isDebit: Boolean) {
     val extended = LocalExtendedColors.current
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(6.dp),
         color = if (isDebit) extended.debitContainer else extended.creditContainer
     ) {
         Text(
             text = "${if (isDebit) "-" else "+"} ${formatCurrencyCompact(amount)}",
             color = if (isDebit) extended.debitText else extended.creditText,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.labelMedium.tabularFigures(),
+            style = AmountPillStyle.tabularFigures(),
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
 }
 
-private fun iconFor(appName: String): Int = when (appName.lowercase()) {
+private fun brandIconFor(appName: String): Int? = when (appName.lowercase()) {
     "paytm" -> R.drawable.ic_paytm
     "phonepe" -> R.drawable.ic_phonepe
     "google pay" -> R.drawable.ic_google_pay
     "amazon pay" -> R.drawable.ic_amazon_pay
-    else -> R.drawable.ic_upi
+    "upi", "other upi", "bhim" -> R.drawable.ic_upi
+    else -> null
 }
 
 @Preview(showBackground = true)
 @Composable
 fun PaymentTransactionItemPreview() {
     UpiSpeakerTheme {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PaymentTransactionItem(
-                transaction = UpiTransaction(
-                    id = 1,
-                    appName = "Google Pay",
-                    amount = "1250.00",
-                    rawInterceptedText = "test",
-                    senderName = "Rahul Sharma",
-                    timestamp = System.currentTimeMillis()
-                )
-            )
-            PaymentTransactionItem(
-                transaction = UpiTransaction(
-                    id = 2,
-                    appName = "HDFCBK",
-                    amount = "2949.00",
-                    rawInterceptedText = "test",
-                    direction = TransactionDirection.DEBIT.name,
-                    merchantName = "Amazon",
-                    category = TransactionCategory.SHOPPING.name,
-                    timestamp = System.currentTimeMillis()
-                )
-            )
-            PaymentTransactionItem(
-                transaction = UpiTransaction(
-                    id = 3,
-                    appName = "Cash",
-                    amount = "600.00",
-                    rawInterceptedText = "Manual entry",
-                    isManual = true,
-                    timestamp = System.currentTimeMillis()
-                )
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TransactionLedgerCard(
+                transactions = listOf(
+                    UpiTransaction(
+                        id = 1,
+                        appName = "Google Pay",
+                        amount = "1250.00",
+                        rawInterceptedText = "test",
+                        senderName = "Rahul Sharma",
+                        timestamp = System.currentTimeMillis()
+                    ),
+                    UpiTransaction(
+                        id = 2,
+                        appName = "HDFCBK",
+                        amount = "2949.00",
+                        rawInterceptedText = "test",
+                        direction = TransactionDirection.DEBIT.name,
+                        merchantName = "Amazon",
+                        category = TransactionCategory.SHOPPING.name,
+                        timestamp = System.currentTimeMillis()
+                    ),
+                    UpiTransaction(
+                        id = 3,
+                        appName = "Cash",
+                        amount = "600.00",
+                        rawInterceptedText = "Manual entry",
+                        isManual = true,
+                        timestamp = System.currentTimeMillis()
+                    )
+                ),
+                onClick = {}
             )
         }
     }

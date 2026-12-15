@@ -75,6 +75,25 @@ class SmsTransactionFilterTest {
     }
 
     @Test
+    fun suryodayCardSpendWithoutUpiRail_isParsed() {
+        val sms = "Rs 111.05 spent on Stable Money Suryoday SFB CC 3786 on 13-12-2026 at 21:46:08. " +
+            "Avlb Rs 43515.02 Not you SMS BLOCK CC 3786 to 7669709898. " +
+            "Convert to EMI? visit: https://icc.suryoday.bank.in/wp/emi"
+
+        val parsed = SmsTransactionFilter.parse(sms)!!
+
+        assertEquals("111.05", parsed.amount)
+        assertEquals(TransactionDirection.DEBIT, parsed.direction)
+        assertNull(parsed.vpa)
+        assertEquals("Stable Money Suryoday SFB CC 3786", parsed.merchantOrVpa)
+    }
+
+    @Test
+    fun priceOnlyPromotion_isIgnored() {
+        assertNull(SmsTransactionFilter.parse("Get Rs 111.05 off on your next order. Offer valid today."))
+    }
+
+    @Test
     fun otpSms_isIgnored() {
         assertNull(SmsTransactionFilter.parse("123456 is your OTP for UPI transaction. Do not share."))
     }
@@ -103,5 +122,13 @@ class SmsTransactionFilterTest {
     @Test
     fun maskAccountNumbers_replacesDigits() {
         assertEquals("A/c XXXX debited", SmsTransactionFilter.maskAccountNumbers("A/c XX1234 debited"))
+    }
+
+    @Test
+    fun senderLabel_prefersBankCode() {
+        assertEquals("SSFBNK", senderLabel("AD-SSFBNK-T"))
+        assertEquals("HDFCBK", senderLabel("VK-HDFCBK-S"))
+        assertEquals("Suryoday Bank", senderLabel("Suryoday Bank"))
+        assertEquals("SMS", senderLabel("  "))
     }
 }

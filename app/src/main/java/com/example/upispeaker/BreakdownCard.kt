@@ -1,6 +1,12 @@
 package com.example.upispeaker
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,17 +16,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -131,10 +140,12 @@ fun BreakdownCard(transactions: List<UpiTransaction>, modifier: Modifier = Modif
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, extended.cardBorder)
     ) {
         Column(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 10.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -144,8 +155,7 @@ fun BreakdownCard(transactions: List<UpiTransaction>, modifier: Modifier = Modif
             ) {
                 Text(
                     "Breakdown",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMedium
                 )
                 PeriodDropdown(period = period, onPeriodSelected = { period = it })
             }
@@ -179,8 +189,19 @@ fun BreakdownCard(transactions: List<UpiTransaction>, modifier: Modifier = Modif
 private fun PeriodDropdown(period: BreakdownPeriod, onPeriodSelected: (BreakdownPeriod) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { expanded = true }) {
-            Text("${period.label} ▾", style = MaterialTheme.typography.labelLarge)
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { expanded = true }
+        ) {
+            Text(
+                "${period.label} ▾",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             BreakdownPeriod.entries.forEach { option ->
@@ -200,16 +221,22 @@ private fun PeriodDropdown(period: BreakdownPeriod, onPeriodSelected: (Breakdown
 private fun BarChart(buckets: List<BreakdownBucket>, modifier: Modifier = Modifier) {
     val extended = LocalExtendedColors.current
     val peak = buckets.maxOf { maxOf(it.credit, it.debit) }.coerceAtLeast(1.0)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
 
     Box(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().height(96.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            repeat(4) {
-                HorizontalDivider(
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        Canvas(modifier = Modifier.fillMaxWidth().height(96.dp)) {
+            val dashed = PathEffect.dashPathEffect(
+                intervals = floatArrayOf(4.dp.toPx(), 4.dp.toPx()),
+                phase = 0f
+            )
+            repeat(4) { index ->
+                val y = size.height * index / 3f
+                drawLine(
+                    color = gridColor,
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 0.75.dp.toPx(),
+                    pathEffect = dashed
                 )
             }
         }
@@ -220,23 +247,19 @@ private fun BarChart(buckets: List<BreakdownBucket>, modifier: Modifier = Modifi
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(96.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.height(96.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
                         Bar(
                             value = bucket.credit,
                             peak = peak,
-                            color = extended.creditText,
-                            modifier = Modifier.weight(1f)
+                            color = extended.creditText
                         )
                         Bar(
                             value = bucket.debit,
                             peak = peak,
-                            color = extended.debitText,
-                            modifier = Modifier.weight(1f)
+                            color = extended.debitText
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -246,7 +269,7 @@ private fun BarChart(buckets: List<BreakdownBucket>, modifier: Modifier = Modifi
                         fontSize = 9.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = extended.textMuted
                     )
                 }
             }
@@ -270,11 +293,22 @@ private fun LegendItem(color: Color, label: String) {
 }
 
 @Composable
-private fun Bar(value: Double, peak: Double, color: Color, modifier: Modifier = Modifier) {
+private fun Bar(value: Double, peak: Double, color: Color) {
+    val target = if (value <= 0.0) 0f else (value / peak).toFloat().coerceIn(0f, 1f)
+    val animatedFraction = remember { Animatable(0f) }
+    LaunchedEffect(target) {
+        animatedFraction.animateTo(
+            targetValue = target,
+            animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
+        )
+    }
+    val minimumHeight = if (target > 0f) 2.dp else 0.dp
+
     Box(
-        modifier = modifier
-            .height((96.dp * (value / peak).toFloat()).coerceAtLeast(2.dp))
-            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+        modifier = Modifier
+            .width(6.dp)
+            .height((96.dp * animatedFraction.value).coerceAtLeast(minimumHeight))
+            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
             .background(color)
     )
 }

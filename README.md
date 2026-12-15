@@ -1,13 +1,14 @@
 # UPI Speaker
 
-An offline-first Android app that turns UPI payment notifications into a spoken, categorized ledger. It listens for incoming payments from UPI apps (PhonePe, Google Pay, Paytm, …) and outgoing payments from bank SMS (no `READ_SMS` permission needed), announces incoming payments aloud, and stores everything in a local Room database. When the app is in the foreground, on-device AI (Google ML Kit GenAI / Gemini Nano) extracts the counterparty name and assigns a category — nothing leaves the device.
+An offline-first Android app that turns UPI payment notifications into a spoken, categorized ledger. It listens for incoming payments from UPI apps (PhonePe, Google Pay, Paytm, …) and outgoing payments from bank SMS, announces incoming payments aloud, and stores everything in a local Room database. When the app is in the foreground, on-device AI (Google ML Kit GenAI / Gemini Nano) extracts the counterparty name and assigns a category — nothing leaves the device. The optional **Import from SMS** picker is the only feature that reads the inbox, and asks for `READ_SMS` at that moment.
 
 ## Features
 
 - **Payment capture**
   - Credits from UPI apps (Paytm, PhonePe, PhonePe Business, Google Pay, Google Pay Business, Paytm Business)
   - Debits from SMS apps (Google Messages, Samsung Messages, AOSP/Xiaomi/Oppo/Vivo/Realme Messages, OnePlus Messages, SMS Organizer)
-  - No SMS permission: bank SMS are read from existing message notifications
+  - Background capture needs no SMS permission: bank SMS are read from existing message notifications
+  - Optional **Import from SMS** picker (Add → Import from SMS) reads the inbox with `READ_SMS` and turns a chosen message into a transaction
   - OTP / failed / declined / balance / promotional messages are filtered out
   - Bank account numbers are masked before storage or AI processing
   - 90-second + UPI-ref deduplication; UPI-app credits and bank-SMS debits can't both record the same payment
@@ -16,6 +17,7 @@ An offline-first Android app that turns UPI payment notifications into a spoken,
   - Cleaned recipient / sender name extraction, incl. Indian formats like `UPI/DR/<UTR>/<NAME>`, VPA handles, business aliases (`BUNDL TECHNOLOGIES` → Swiggy)
   - Category assignment from 14 categories
   - Keyword-based fallback when Gemini Nano isn't available
+  - **Learned merchant graph** — corrections and repeated model verdicts become graph nodes (canonical key + aliases, direction, hit count, confidence). Proven nodes answer without any model call; only the ~3 nodes retrieved for the current message are injected into the prompt (hard 420-character budget), never the whole table. Self-learned nodes must agree with themselves before they can auto-apply, user corrections always win, and never-matching AI guesses are forgotten after 90 days.
   - AI inspector on any payment (tap or long-press): raw intercepted text, exact prompt sent, raw model output, re-run AI, edit category
 - **Ledger** — Home + History tabs, month grouping, All / Received / Spent filters, per-month **AI Spend Summary**, per-category detail, weekly/monthly/quarterly/yearly breakdown bars, sender/payee titles, `Manual`/`Offline` tags
 - **Manual entries** — `+` in the bottom bar → Add Expense or Add Payment Received (amount, date, category, merchant/sender, payment medium)
@@ -38,7 +40,7 @@ Requires a device / OS supporting Google AICore + Gemini Nano for AI enhancement
 - JDK 17
 - Android SDK, `compileSdk` 35, `minSdk` 31
 - AGP 8.5.2, Kotlin 2.0.21, KSP 2.0.21-1.0.27, Gradle 9.5.0
-- Build note: `-Xskip-metadata-version-check` is set because `genai-prompt` ships Kotlin 2.4 metadata while this project is on Kotlin 2.0.21 (no KSP release for Kotlin 2.4 yet)
+- Build note: `genai-prompt` and `genai-schema` are pinned to `1.0.0` (stable). Structured output requires the `genai-schema-compiler` KSP processor to generate the `@Generable` schema provider — without it, AICore rejects the request as invalid arguments.
 
 ## Setup
 
@@ -99,11 +101,14 @@ app/src/main/java/com/example/upispeaker/
   PaymentTransactionItem.kt       ledger row
   BreakdownCard.kt                bar chart
   UpiBottomBar.kt                 bottom nav + `+`
-  AddManualTransactionScreen.kt   manual entry
-  TransactionInspectorDialog.kt   AI inspector
+  AddManualTransactionScreen.kt   manual entry + import entry point
+  SmsImportScreen.kt              SMS inbox picker (READ_SMS)
+  SmsInboxReader.kt               inbox query + sender labels
+  TransactionInspectorScreen.kt   AI inspector (full screen)
   UpiNotificationService.kt       background capture (no AI), TTS
-  ForegroundAiProcessor.kt        on-device AI processing
-  TransactionCategorizer.kt       keyword + Gemini Nano categorizer
+  PendingCategorizationProcessor.kt  foreground-only AI batch for PENDING_AI rows
+  TransactionCategorizer.kt       keyword + Gemini Nano categorizer + bounded prompt
+  MerchantKnowledge.kt            merchant graph: resolution, retrieval, self-learning
   SmsTransactionFilter.kt         bank SMS parser + privacy masking
   CreditSenderExtractor.kt        credit sender name/number extraction
   TransactionViewModel.kt         ViewModel

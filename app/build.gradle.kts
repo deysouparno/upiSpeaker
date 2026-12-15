@@ -35,6 +35,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.getByName("testRelease")
         }
     }
@@ -45,14 +49,6 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-}
-
-kotlin {
-    compilerOptions {
-        // mlkit-genai-prompt is compiled with Kotlin 2.4 metadata; KSP has no
-        // Kotlin 2.4 release yet, so this project stays on 2.0.21 and skips the check.
-        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
@@ -85,4 +81,7 @@ dependencies {
 
     // On-device AI (Gemini Nano)
     implementation(libs.mlkit.genai.prompt)
+    // Structured output: the KSP compiler generates the schema provider for @Generable classes.
+    implementation(libs.mlkit.genai.schema)
+    ksp(libs.mlkit.genai.schema.compiler)
 }

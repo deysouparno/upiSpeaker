@@ -1,36 +1,36 @@
 package com.example.upispeaker
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.automirrored.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.BusinessCenter
-import androidx.compose.material.icons.outlined.CardGiftcard
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.Flight
-import androidx.compose.material.icons.outlined.Handyman
-import androidx.compose.material.icons.outlined.LocalGasStation
-import androidx.compose.material.icons.outlined.LocalGroceryStore
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.BusinessCenter
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.LocalGroceryStore
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.upispeaker.data.TransactionCategory
 
 fun categoryIcon(category: TransactionCategory): ImageVector = when (category) {
-    TransactionCategory.MONEY_TRANSFER -> Icons.Outlined.SwapHoriz
-    TransactionCategory.INSURANCE -> Icons.Outlined.Shield
-    TransactionCategory.BILL_PAYMENTS -> Icons.AutoMirrored.Outlined.ReceiptLong
-    TransactionCategory.FOOD -> Icons.Outlined.Restaurant
-    TransactionCategory.SHOPPING -> Icons.Outlined.ShoppingBag
-    TransactionCategory.GROCERIES -> Icons.Outlined.LocalGroceryStore
-    TransactionCategory.FUEL -> Icons.Outlined.LocalGasStation
-    TransactionCategory.MISCELLANEOUS -> Icons.Outlined.Category
-    TransactionCategory.ENTERTAINMENT -> Icons.Outlined.Movie
-    TransactionCategory.INVESTMENT -> Icons.AutoMirrored.Outlined.TrendingUp
-    TransactionCategory.BUSINESS_EXPENSE -> Icons.Outlined.BusinessCenter
-    TransactionCategory.CASHBACK -> Icons.Outlined.CardGiftcard
-    TransactionCategory.SERVICES -> Icons.Outlined.Handyman
-    TransactionCategory.TRAVEL -> Icons.Outlined.Flight
+    TransactionCategory.MONEY_TRANSFER -> Icons.Rounded.SwapHoriz
+    TransactionCategory.INSURANCE -> Icons.Rounded.Shield
+    TransactionCategory.BILL_PAYMENTS -> Icons.AutoMirrored.Rounded.ReceiptLong
+    TransactionCategory.FOOD -> Icons.Rounded.Restaurant
+    TransactionCategory.SHOPPING -> Icons.Rounded.ShoppingBag
+    TransactionCategory.GROCERIES -> Icons.Rounded.LocalGroceryStore
+    TransactionCategory.FUEL -> Icons.Rounded.LocalGasStation
+    TransactionCategory.MISCELLANEOUS -> Icons.Rounded.Category
+    TransactionCategory.ENTERTAINMENT -> Icons.Rounded.Movie
+    TransactionCategory.INVESTMENT -> Icons.AutoMirrored.Rounded.TrendingUp
+    TransactionCategory.BUSINESS_EXPENSE -> Icons.Rounded.BusinessCenter
+    TransactionCategory.CASHBACK -> Icons.Rounded.CardGiftcard
+    TransactionCategory.SERVICES -> Icons.Rounded.Handyman
+    TransactionCategory.TRAVEL -> Icons.Rounded.Flight
 }

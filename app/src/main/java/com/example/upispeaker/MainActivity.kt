@@ -2,31 +2,25 @@ package com.example.upispeaker
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,12 +29,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.upispeaker.data.TransactionCategory
@@ -64,6 +57,33 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** The logical navigation stack. Only one page is visible at a time. */
+private enum class PageKind { HOME, HISTORY, MONTH, CATEGORY, ADD_MANUAL, SMS_IMPORT }
+
+private data class Page(
+    val kind: PageKind,
+    val month: YearMonth? = null,
+    val category: TransactionCategory? = null,
+    val direction: TransactionDirection? = null
+) {
+    val depth: Int
+        get() = when (kind) {
+            PageKind.HOME -> 0
+            PageKind.HISTORY -> 1
+            PageKind.MONTH -> 2
+            PageKind.CATEGORY -> 3
+            PageKind.ADD_MANUAL -> 1
+            PageKind.SMS_IMPORT -> 1
+        }
+
+    /** Decides slide direction: deeper pages come in from the left, back reverses it. */
+    fun isForwardFrom(previous: Page): Boolean = when {
+        kind == PageKind.ADD_MANUAL || kind == PageKind.SMS_IMPORT -> true
+        previous.kind == PageKind.ADD_MANUAL || previous.kind == PageKind.SMS_IMPORT -> false
+        else -> depth > previous.depth
+    }
+}
+
 @Composable
 fun MainApp() {
     var selected by remember { mutableIntStateOf(0) }
@@ -71,10 +91,15 @@ fun MainApp() {
     var categoryDetail by rememberSaveable { mutableStateOf<String?>(null) }
     var addSheetOpen by remember { mutableStateOf(false) }
     var manualEntryType by rememberSaveable { mutableStateOf<String?>(null) }
+    var smsImportOpen by rememberSaveable { mutableStateOf(false) }
     var inspectedTransactionId by rememberSaveable { mutableStateOf<Long?>(null) }
     val vm: TransactionViewModel = viewModel()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.processPendingTransactions() }
+    // AICore refuses inference from a non-foreground process, so the AI queue is only
+    // drained between ON_RESUME and ON_PAUSE — never from a background capture.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.setForeground(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.setForeground(false) }
+
     val detailMonth = monthDetail?.let { YearMonth.parse(it) }
     val detailCategory = categoryDetail?.let { name ->
         TransactionCategory.entries.firstOrNull { it.name == name }
@@ -82,72 +107,150 @@ fun MainApp() {
     val manualType = manualEntryType?.let { name ->
         TransactionDirection.entries.firstOrNull { it.name == name }
     }
+
+    val page = when {
+        smsImportOpen -> Page(PageKind.SMS_IMPORT)
+        manualType != null -> Page(PageKind.ADD_MANUAL, direction = manualType)
+        detailMonth != null && detailCategory != null ->
+            Page(PageKind.CATEGORY, month = detailMonth, category = detailCategory)
+        detailMonth != null -> Page(PageKind.MONTH, month = detailMonth)
+        selected == 0 -> Page(PageKind.HOME)
+        else -> Page(PageKind.HISTORY)
+    }
+
     // Resolve by id so the inspector always shows the latest AI telemetry from Room.
     val inspectedTransaction = inspectedTransactionId?.let { id ->
         transactions.firstOrNull { it.id == id }
     }
-    val openInspector: (UpiTransaction) -> Unit = { inspectedTransactionId = it.id }
+    // Keep the last value while the closing animation runs, after the id is cleared.
+    var retainedTransaction by remember { mutableStateOf<UpiTransaction?>(null) }
+    LaunchedEffect(inspectedTransaction) {
+        if (inspectedTransaction != null) retainedTransaction = inspectedTransaction
+    }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            AnimatedVisibility(
-                visible = detailMonth == null && manualType == null,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut()
-            ) {
-                UpiBottomBar(
-                    selected = selected,
-                    onSelect = { selected = it },
-                    onAddClick = { addSheetOpen = true }
-                )
+    val openInspector: (UpiTransaction) -> Unit = { inspectedTransactionId = it.id }
+    val slideDistancePx = with(LocalDensity.current) { 24.dp.roundToPx() }
+
+    // Back only exits the app from Home. Every other page pops one level first.
+    BackHandler(
+        enabled = inspectedTransaction == null && page.kind != PageKind.HOME
+    ) {
+        when {
+            smsImportOpen -> smsImportOpen = false
+            manualEntryType != null -> manualEntryType = null
+            categoryDetail != null -> categoryDetail = null
+            monthDetail != null -> {
+                monthDetail = null
+                categoryDetail = null
+            }
+            selected != 0 -> selected = 0
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                AnimatedVisibility(
+                    visible = page.kind == PageKind.HOME || page.kind == PageKind.HISTORY,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut()
+                ) {
+                    UpiBottomBar(
+                        selected = selected,
+                        onSelect = { selected = it },
+                        onAddClick = { addSheetOpen = true },
+                        addSheetOpen = addSheetOpen
+                    )
+                }
+            }
+        ) { innerPadding ->
+            AnimatedContent(
+                targetState = page,
+                transitionSpec = {
+                    val direction = if (targetState.isForwardFrom(initialState)) 1 else -1
+                    (slideInHorizontally(tween(200)) { -slideDistancePx * direction } + fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(tween(200)) { slideDistancePx * direction } + fadeOut(tween(200)))
+                },
+                label = "page",
+                modifier = Modifier.fillMaxSize()
+            ) { target ->
+                when (target.kind) {
+                    PageKind.SMS_IMPORT -> SmsImportScreen(
+                        onBack = { smsImportOpen = false },
+                        onPick = { transaction ->
+                            smsImportOpen = false
+                            vm.importTransaction(transaction) { id ->
+                                inspectedTransactionId = id
+                            }
+                        },
+                        modifier = Modifier.padding(innerPadding)
+                    )
+                    PageKind.ADD_MANUAL -> AddManualTransactionScreen(
+                        type = target.direction ?: TransactionDirection.DEBIT,
+                        onBack = { manualEntryType = null },
+                        onSave = { transaction ->
+                            vm.addTransaction(transaction)
+                            manualEntryType = null
+                        },
+                        modifier = Modifier.padding(innerPadding)
+                    )
+                    PageKind.CATEGORY -> CategoryDetailScreen(
+                        month = target.month ?: YearMonth.now(),
+                        category = target.category ?: TransactionCategory.MISCELLANEOUS,
+                        transactions = transactions,
+                        onBack = { categoryDetail = null },
+                        onTransactionClick = openInspector,
+                        modifier = Modifier.padding(innerPadding)
+                    )
+                    PageKind.MONTH -> AiSpendSummaryScreen(
+                        month = target.month ?: YearMonth.now(),
+                        transactions = transactions,
+                        onBack = {
+                            monthDetail = null
+                            categoryDetail = null
+                        },
+                        onCategoryClick = { categoryDetail = it.name },
+                        modifier = Modifier.padding(innerPadding)
+                    )
+                    PageKind.HOME -> HomeScreen(
+                        transactions = transactions,
+                        onViewAll = { selected = 1 },
+                        onOpenSpendSummary = { monthDetail = YearMonth.now().toString() },
+                        onTransactionClick = openInspector,
+                        modifier = Modifier.padding(innerPadding)
+                    )
+                    PageKind.HISTORY -> HistoryScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        vm = vm,
+                        innerPadding = innerPadding,
+                        onMonthClick = { monthDetail = it.toString() },
+                        onTransactionClick = openInspector
+                    )
+                }
             }
         }
-    ) { innerPadding ->
-        when {
-            manualType != null -> AddManualTransactionScreen(
-                type = manualType,
-                onBack = { manualEntryType = null },
-                onSave = { transaction ->
-                    vm.addTransaction(transaction)
-                    manualEntryType = null
-                },
-                modifier = Modifier.padding(innerPadding)
-            )
-            detailMonth != null && detailCategory != null -> CategoryDetailScreen(
-                month = detailMonth,
-                category = detailCategory,
-                transactions = transactions,
-                onBack = { categoryDetail = null },
-                onTransactionClick = openInspector,
-                modifier = Modifier.padding(innerPadding)
-            )
-            detailMonth != null -> AiSpendSummaryScreen(
-                month = detailMonth,
-                transactions = transactions,
-                onBack = {
-                    monthDetail = null
-                    categoryDetail = null
-                },
-                onCategoryClick = { categoryDetail = it.name },
-                modifier = Modifier.padding(innerPadding)
-            )
-            selected == 0 -> HomeScreen(
-                transactions = transactions,
-                onViewAll = { selected = 1 },
-                onOpenSpendSummary = { monthDetail = YearMonth.now().toString() },
-                onTransactionClick = openInspector,
-                modifier = Modifier.padding(innerPadding)
-            )
-            else -> HistoryScreen(
-                modifier = Modifier.padding(innerPadding),
-                vm = vm,
-                innerPadding = innerPadding,
-                onMonthClick = { monthDetail = it.toString() },
-                onTransactionClick = openInspector
-            )
+
+        // Transaction details: a full screen that slides up from the bottom and back down.
+        AnimatedVisibility(
+            visible = inspectedTransaction != null,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            (inspectedTransaction ?: retainedTransaction)?.let { transaction ->
+                TransactionInspectorScreen(
+                    transaction = transaction,
+                    onBack = { inspectedTransactionId = null },
+                    onRerunAi = { vm.rerunAi(it) },
+                    onSave = { merchantName, category, remember ->
+                        vm.saveManualCategorization(transaction, merchantName, category, remember)
+                        inspectedTransactionId = null
+                    }
+                )
+            }
         }
     }
 
@@ -157,16 +260,11 @@ fun MainApp() {
             onSelect = { type ->
                 addSheetOpen = false
                 manualEntryType = type.name
+            },
+            onImportSms = {
+                addSheetOpen = false
+                smsImportOpen = true
             }
-        )
-    }
-
-    inspectedTransaction?.let { transaction ->
-        TransactionInspectorDialog(
-            transaction = transaction,
-            onDismiss = { inspectedTransactionId = null },
-            onRerunAi = { vm.rerunAi(it) },
-            onCategoryChange = { tx, category -> vm.updateCategory(tx, category) }
         )
     }
 }

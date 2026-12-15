@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,20 +33,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.upispeaker.ui.theme.LocalExtendedColors
 import com.example.upispeaker.ui.theme.UpiSpeakerTheme
 
 @Composable
-fun UpiBottomBar(selected: Int, onSelect: (Int) -> Unit, onAddClick: () -> Unit) {
-    val extended = LocalExtendedColors.current
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+fun UpiBottomBar(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onAddClick: () -> Unit,
+    addSheetOpen: Boolean = false
+) {
+    val haptic = LocalHapticFeedback.current
+    val tap: (() -> Unit) -> Unit = { action ->
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        action()
+    }
+
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp, shadowElevation = 0.dp) {
         Column {
-            HorizontalDivider(color = extended.cardBorder, thickness = 1.dp)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -60,15 +71,18 @@ fun UpiBottomBar(selected: Int, onSelect: (Int) -> Unit, onAddClick: () -> Unit)
                     icon = Icons.Filled.Home,
                     label = "Home",
                     selected = selected == 0,
-                    onClick = { onSelect(0) },
+                    onClick = { tap { onSelect(0) } },
                     modifier = Modifier.weight(1f)
                 )
-                AddTransactionButton(onClick = onAddClick)
+                AddTransactionButton(
+                    addSheetOpen = addSheetOpen,
+                    onClick = { tap { onAddClick() } }
+                )
                 BarDestination(
                     icon = Icons.AutoMirrored.Filled.List,
                     label = "History",
                     selected = selected == 1,
-                    onClick = { onSelect(1) },
+                    onClick = { tap { onSelect(1) } },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -108,7 +122,7 @@ private fun RowScope.BarDestination(
                         modifier = Modifier
                             .size(width = 52.dp, height = 28.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
                     )
                 }
                 Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
@@ -119,13 +133,18 @@ private fun RowScope.BarDestination(
 }
 
 @Composable
-private fun AddTransactionButton(onClick: () -> Unit) {
+private fun AddTransactionButton(addSheetOpen: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f),
         label = "addScale"
+    )
+    val rotation by animateFloatAsState(
+        targetValue = if (addSheetOpen) 45f else 0f,
+        animationSpec = spring(dampingRatio = 0.75f),
+        label = "addRotation"
     )
 
     Surface(
@@ -143,10 +162,9 @@ private fun AddTransactionButton(onClick: () -> Unit) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Filled.Add,
-                contentDescription = "Add transaction",
-                // Dark navy glyph on sky blue in dark theme, white on the light theme's deeper blue.
-                tint = MaterialTheme.colorScheme.background,
-                modifier = Modifier.size(26.dp)
+                contentDescription = if (addSheetOpen) "Close add transaction" else "Add transaction",
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(26.dp).rotate(rotation)
             )
         }
     }
@@ -156,6 +174,6 @@ private fun AddTransactionButton(onClick: () -> Unit) {
 @Composable
 fun UpiBottomBarPreview() {
     UpiSpeakerTheme {
-        UpiBottomBar(selected = 0, onSelect = {}, onAddClick = {})
+        UpiBottomBar(selected = 0, onSelect = {}, onAddClick = {}, addSheetOpen = false)
     }
 }

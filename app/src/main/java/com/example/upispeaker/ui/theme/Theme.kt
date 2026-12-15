@@ -19,38 +19,73 @@ val LocalExtendedColors = staticCompositionLocalOf {
         creditContainer = LightCreditContainer,
         debitText = LightDebitText,
         debitContainer = LightDebitContainer,
-        aiAccent = LightAiAccent,
-        listeningDot = LightListeningDot,
-        textMuted = LightTextMuted,
+        aiInsightAccent = LightAiInsightAccent,
+        aiInsightContainer = LightAiInsightContainer,
         cardBorder = LightCardBorder,
-        cardBorderStrong = LightCardBorderStrong
+        textMuted = LightTextMuted
     )
 }
 
 private val LightColorScheme = lightColorScheme(
     background = LightBackground,
-    surface = LightSurface,
-    surfaceContainerLow = LightSurfaceContainerLow,
-    surfaceContainerHigh = LightSurfaceContainerHigh,
-    primary = LightPrimary,
-    secondary = LightSecondary,
-    onBackground = LightOnBackground,
-    onSurface = LightOnSurface,
-    onSurfaceVariant = LightOnSurfaceVariant,
-    outlineVariant = LightOutlineVariant
+    surface = LightSurfaceCard,
+    surfaceContainerLowest = LightBackground,
+    surfaceContainerLow = LightSurfaceCard,
+    surfaceContainer = LightSurfaceCard,
+    surfaceContainerHigh = LightSurfaceSubtle,
+    surfaceContainerHighest = LightSurfaceSubtle,
+    primary = LightBrandPrimary,
+    onPrimary = LightOnBrandPrimary,
+    primaryContainer = LightBrandContainer,
+    onPrimaryContainer = LightOnBrandContainer,
+    secondary = LightBrandPrimary,
+    onSecondary = LightOnBrandPrimary,
+    secondaryContainer = LightBrandContainer,
+    onSecondaryContainer = LightOnBrandContainer,
+    tertiary = LightAiInsightAccent,
+    onTertiary = LightOnBrandPrimary,
+    tertiaryContainer = LightAiInsightContainer,
+    onTertiaryContainer = LightAiInsightAccent,
+    onBackground = LightTextPrimary,
+    onSurface = LightTextPrimary,
+    onSurfaceVariant = LightTextSecondary,
+    outline = LightCardBorder,
+    outlineVariant = LightDividerHairline,
+    error = LightDebitText,
+    onError = LightOnBrandPrimary,
+    errorContainer = LightDebitContainer,
+    onErrorContainer = LightDebitText
 )
 
 private val DarkColorScheme = darkColorScheme(
     background = DarkBackground,
-    surface = DarkSurface,
-    surfaceContainerLow = DarkSurfaceContainerLow,
-    surfaceContainerHigh = DarkSurfaceContainerHigh,
-    primary = DarkPrimary,
-    secondary = DarkSecondary,
-    onBackground = DarkOnBackground,
-    onSurface = DarkOnSurface,
-    onSurfaceVariant = DarkOnSurfaceVariant,
-    outlineVariant = DarkOutlineVariant
+    surface = DarkSurfaceCard,
+    surfaceContainerLowest = DarkBackground,
+    surfaceContainerLow = DarkSurfaceCard,
+    surfaceContainer = DarkSurfaceCard,
+    surfaceContainerHigh = DarkSurfaceSubtle,
+    surfaceContainerHighest = DarkSurfaceSubtle,
+    primary = DarkBrandPrimary,
+    onPrimary = DarkOnBrandPrimary,
+    primaryContainer = DarkBrandContainer,
+    onPrimaryContainer = DarkOnBrandContainer,
+    secondary = DarkBrandPrimary,
+    onSecondary = DarkOnBrandPrimary,
+    secondaryContainer = DarkBrandContainer,
+    onSecondaryContainer = DarkOnBrandContainer,
+    tertiary = DarkAiInsightAccent,
+    onTertiary = DarkBackground,
+    tertiaryContainer = DarkAiInsightContainer,
+    onTertiaryContainer = DarkAiInsightAccent,
+    onBackground = DarkTextPrimary,
+    onSurface = DarkTextPrimary,
+    onSurfaceVariant = DarkTextSecondary,
+    outline = DarkCardBorder,
+    outlineVariant = DarkDividerHairline,
+    error = DarkDebitText,
+    onError = DarkBackground,
+    errorContainer = DarkDebitContainer,
+    onErrorContainer = DarkDebitText
 )
 
 @Composable
@@ -65,11 +100,10 @@ fun UpiSpeakerTheme(
             creditContainer = DarkCreditContainer,
             debitText = DarkDebitText,
             debitContainer = DarkDebitContainer,
-            aiAccent = DarkAiAccent,
-            listeningDot = DarkListeningDot,
-            textMuted = DarkTextMuted,
+            aiInsightAccent = DarkAiInsightAccent,
+            aiInsightContainer = DarkAiInsightContainer,
             cardBorder = DarkCardBorder,
-            cardBorderStrong = DarkCardBorderStrong
+            textMuted = DarkTextMuted
         )
     } else {
         ExtendedColors(
@@ -77,11 +111,10 @@ fun UpiSpeakerTheme(
             creditContainer = LightCreditContainer,
             debitText = LightDebitText,
             debitContainer = LightDebitContainer,
-            aiAccent = LightAiAccent,
-            listeningDot = LightListeningDot,
-            textMuted = LightTextMuted,
+            aiInsightAccent = LightAiInsightAccent,
+            aiInsightContainer = LightAiInsightContainer,
             cardBorder = LightCardBorder,
-            cardBorderStrong = LightCardBorderStrong
+            textMuted = LightTextMuted
         )
     }
 

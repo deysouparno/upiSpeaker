@@ -33,10 +33,13 @@ object SmsTransactionFilter {
     private val debitKeywords = listOf("debited", "deducted", "spent", "paid", "sent", "transferred")
     private val creditKeywords = listOf("credited", "received", "deposited")
     private val keywordRegexes = (debitKeywords + creditKeywords)
-        .associateWith { Regex("""\b${Regex.escape(it)}\b""") }
+        .associateWith { Regex("""\b${Regex.escape(it)}\b""", RegexOption.IGNORE_CASE) }
 
     private val blockedTerms = listOf("otp", "one time password", "failed", "declined")
-    private val railTerms = listOf("upi", "vpa", "@", "ref no", "refno", "utr")
+
+    /** A transaction verb must sit near the amount, which is what separates a real alert
+     *  from an offer that merely mentions a price. */
+    private val transactionVerbProximity = 40
 
     fun parse(text: String): ParsedSmsTransaction? {
         val message = text.trim()
@@ -44,10 +47,13 @@ object SmsTransactionFilter {
 
         val lower = message.lowercase(Locale.ROOT)
         if (blockedTerms.any { lower.contains(it) }) return null
-        if (railTerms.none { lower.contains(it) }) return null
 
         val direction = detectDirection(message) ?: return null
         val amount = extractAmount(message) ?: return null
+        // Card spends ("Rs 111 spent on ...") carry no UPI/VPA/ref marker at all, so the
+        // old rail-term gate silently dropped them. Require proximity to a transaction
+        // verb instead, which still rejects price-only promotional messages.
+        if (!amountNearTransactionVerb(message)) return null
 
         val maskedMessage = maskAccountNumbers(message)
         val vpa = vpaRegex.find(maskedMessage)?.value
@@ -62,6 +68,18 @@ object SmsTransactionFilter {
             vpa = vpa,
             maskedMessage = maskedMessage
         )
+    }
+
+    private fun amountNearTransactionVerb(message: String): Boolean {
+        val amountMatch = amountRegex.find(message) ?: return false
+        val amountStart = amountMatch.range.first
+        val amountEnd = amountMatch.range.last
+        return (debitKeywords + creditKeywords).any { keyword ->
+            keywordRegexes.getValue(keyword).findAll(message).any { match ->
+                match.range.first <= amountEnd + transactionVerbProximity &&
+                    match.range.last >= amountStart - transactionVerbProximity
+            }
+        }
     }
 
     fun detectDirection(text: String): TransactionDirection? {
@@ -102,8 +120,11 @@ object SmsTransactionFilter {
     ): String? {
         if (vpa != null) return vpa
 
-        val anchors = if (direction == TransactionDirection.CREDIT) listOf("from", "to")
-        else listOf("trf to", "to")
+        val anchors = if (direction == TransactionDirection.CREDIT) {
+            listOf("from", "to")
+        } else {
+            listOf("spent on", "spent at", "paid to", "paid at", "debited to", "trf to", "to")
+        }
 
         for (anchor in anchors) {
             val match = Regex("""(?i)\b${Regex.escape(anchor)}\s+([A-Za-z0-9][A-Za-z0-9 ._&-]{2,40})""")
@@ -114,7 +135,8 @@ object SmsTransactionFilter {
                 .replaceFirst(Regex("""(?i)^vpa\s+"""), "")
                 .trim()
                 .trimEnd('.', ',', '-')
-            if (candidate.isNotBlank()) return candidate
+            // "to 7669709898" is a bank helpline, not a merchant.
+            if (candidate.isNotBlank() && candidate.any { it.isLetter() }) return candidate
         }
         return null
     }

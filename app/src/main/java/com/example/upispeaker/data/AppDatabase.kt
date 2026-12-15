@@ -4,10 +4,18 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 
-@Database(entities = [UpiTransaction::class], version = 4, exportSchema = false)
+@Database(
+    entities = [UpiTransaction::class, MerchantRuleEntity::class],
+    version = 6,
+    exportSchema = false
+)
+@TypeConverters(MerchantRuleConverters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
+
+    abstract fun merchantRuleDao(): MerchantRuleDao
 
     companion object {
         @Volatile
@@ -20,10 +28,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "upi_speaker_db"
                 )
-                    // Dev app: each schema change (v4 adds the AI telemetry fields and
-                    // renames rawMessage to rawInterceptedText) drops and recreates the
-                    // database instead of maintaining migrations.
-                    .fallbackToDestructiveMigration()
+                    // Never destructive: user transactions and learned rules must survive upgrades.
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                 INSTANCE = instance
                 instance

@@ -45,12 +45,21 @@ enum class TransactionCategory {
         }
 }
 
-enum class AiStatus { PENDING, COMPLETED, FAILED }
+/**
+ * Where a transaction sits in the categorization pipeline.
+ *
+ * [PENDING_AI] rows are the only ones the foreground processor picks up, and
+ * [AI_FAILED] rows are deliberately excluded so a failing prompt can never
+ * re-queue itself on every app launch.
+ */
+enum class CategorizationStatus { PENDING_AI, AI_DONE, RULE_MATCHED, MANUAL, AI_FAILED }
 
 @Entity(tableName = "upi_transactions")
 data class UpiTransaction(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val appName: String,
+    /** UPI app name for CREDIT notifications (Paytm/PhonePe/GPay); null for bank SMS debits. */
+    val sourceApp: String? = null,
     val amount: String,
     /** The exact notification/SMS text captured in the background, before any AI processing. */
     val rawInterceptedText: String,
@@ -59,11 +68,13 @@ data class UpiTransaction(
     val vpa: String? = null,
     val upiRefId: String? = null,
     val category: String = TransactionCategory.MONEY_TRANSFER.name,
-    val aiStatus: String = AiStatus.PENDING.name,
+    val categorizationStatus: String = CategorizationStatus.PENDING_AI.name,
     /** Exact sanitized prompt/message passed into the AI model. */
-    val aiInputText: String? = null,
-    /** Exact raw structured output returned by the AI model (or the error, when failed). */
-    val aiOutputText: String? = null,
+    val aiPrompt: String? = null,
+    /** Exact raw structured output returned by the AI model. */
+    val aiRawOutput: String? = null,
+    /** Failure details when the model call throws, kept separate from [aiRawOutput]. */
+    val aiError: String? = null,
     val aiEngineUsed: String = AI_ENGINE_PENDING,
     @ColumnInfo(defaultValue = "0") val isManual: Boolean = false,
     val senderName: String? = null,
@@ -73,6 +84,8 @@ data class UpiTransaction(
         const val AI_ENGINE_PENDING = "Pending"
         const val AI_ENGINE_GEMINI = "Gemini Nano (On-Device)"
         const val AI_ENGINE_KEYWORD = "Keyword (On-Device Fallback)"
+        const val AI_ENGINE_RULE = "Learned Rule (On-Device)"
+        const val AI_ENGINE_MANUAL = "Manual Correction"
     }
 }
 

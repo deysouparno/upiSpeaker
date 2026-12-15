@@ -45,7 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.upispeaker.data.AiStatus
+import com.example.upispeaker.data.CategorizationStatus
 import com.example.upispeaker.data.TransactionCategory
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
@@ -67,11 +67,12 @@ private val CREDIT_MEDIUMS = listOf(
 @Composable
 fun AddTransactionOptionSheet(
     onDismiss: () -> Unit,
-    onSelect: (TransactionDirection) -> Unit
+    onSelect: (TransactionDirection) -> Unit,
+    onImportSms: () -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -99,6 +100,15 @@ fun AddTransactionOptionSheet(
                 container = LocalExtendedColors.current.creditContainer,
                 onClick = { onSelect(TransactionDirection.CREDIT) }
             )
+            AddOptionRow(
+                label = "Import from SMS",
+                subtitle = "Pick a received bank message and add it automatically",
+                sign = "SMS",
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                signFontSize = 13.sp,
+                onClick = onImportSms
+            )
         }
     }
 }
@@ -110,13 +120,12 @@ private fun AddOptionRow(
     sign: String,
     color: Color,
     container: Color,
+    signFontSize: androidx.compose.ui.unit.TextUnit = 20.sp,
     onClick: () -> Unit
 ) {
-    val extended = LocalExtendedColors.current
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, extended.cardBorder),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
     ) {
         Row(
@@ -129,7 +138,7 @@ private fun AddOptionRow(
                     sign,
                     color = color,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
+                    fontSize = signFontSize,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
@@ -264,7 +273,7 @@ private fun buildManualTransaction(
         } else {
             TransactionCategory.MONEY_TRANSFER.name
         },
-        aiStatus = AiStatus.COMPLETED.name,
+        categorizationStatus = CategorizationStatus.MANUAL.name,
         isManual = true,
         timestamp = timestamp
     )
@@ -288,7 +297,6 @@ private fun AmountInput(amountText: String, onAmountChange: (String) -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, LocalExtendedColors.current.cardBorderStrong),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -320,14 +328,12 @@ private fun AmountInput(amountText: String, onAmountChange: (String) -> Unit) {
 
 @Composable
 private fun DateTimeField(dateMillis: Long?, onClick: () -> Unit) {
-    val extended = LocalExtendedColors.current
     val date = dateMillis
         ?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
         ?: LocalDate.now()
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, extended.cardBorder),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
     ) {
         Row(
@@ -391,26 +397,25 @@ private fun SelectablePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val extended = LocalExtendedColors.current
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         color = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surface
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else extended.cardBorder
-        ),
         modifier = modifier.clickable(onClick = onClick)
     ) {
-        Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
             )
         }
     }

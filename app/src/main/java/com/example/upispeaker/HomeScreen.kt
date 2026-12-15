@@ -1,39 +1,70 @@
 package com.example.upispeaker
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
 import com.example.upispeaker.data.localDate
 import com.example.upispeaker.data.yearMonth
+import com.example.upispeaker.ui.HeroCurrencyAmount
 import com.example.upispeaker.ui.amountValue
 import com.example.upispeaker.ui.categoryEnum
 import com.example.upispeaker.ui.formatCurrency
+import com.example.upispeaker.ui.theme.CardOverlineStyle
 import com.example.upispeaker.ui.theme.LocalExtendedColors
 import com.example.upispeaker.ui.theme.tabularFigures
 import java.time.LocalDate
@@ -47,6 +78,16 @@ fun HomeScreen(
     onTransactionClick: (UpiTransaction) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var speakerActive by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            speakerActive = isNotificationListenerEnabled(context)
+        }
+    }
+
     val todayTransactions = transactions.filter { it.localDate() == LocalDate.now() }
     val credited = todayTransactions.filter { it.direction == TransactionDirection.CREDIT.name }
     val debited = todayTransactions.filter { it.direction == TransactionDirection.DEBIT.name }
@@ -56,31 +97,78 @@ fun HomeScreen(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item { HomeTopBar() }
+        item {
+            HomeTopBar(
+                speakerActive = speakerActive,
+                onSpeakerClick = {
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+            )
+        }
         item { CollectionCard(credited = credited, debited = debited) }
         item { AiSpendSummaryCard(transactions = transactions, onClick = onOpenSpendSummary) }
         item { BreakdownCard(transactions = transactions) }
         item { RecentPaymentsHeader(onViewAll = onViewAll) }
-        items(transactions.take(5)) { txn ->
-            PaymentTransactionItem(
-                transaction = txn,
-                onClick = { onTransactionClick(txn) },
-                onLongClick = { onTransactionClick(txn) }
-            )
-        }
-        if (transactions.isEmpty()) {
+        if (transactions.isNotEmpty()) {
+            item {
+                TransactionLedgerCard(
+                    transactions = transactions.take(5),
+                    onClick = onTransactionClick
+                )
+            }
+        } else {
             item { EmptyPaymentsCard() }
         }
     }
 }
 
 @Composable
-private fun HomeTopBar() {
+private fun HomeTopBar(speakerActive: Boolean, onSpeakerClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("UPI Speaker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("UPI Speaker", style = MaterialTheme.typography.titleLarge)
+        Spacer(modifier = Modifier.weight(1f))
+        SpeakerBadge(active = speakerActive, onClick = onSpeakerClick)
+    }
+}
+
+@Composable
+private fun SpeakerBadge(active: Boolean, onClick: () -> Unit) {
+    val extended = LocalExtendedColors.current
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primary else extended.debitText
+                    )
+            )
+            Text(
+                text = "Speaker",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = if (active) "Active" else "Off",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
@@ -92,32 +180,45 @@ private fun CollectionCard(credited: List<UpiTransaction>, debited: List<UpiTran
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, extended.cardBorderStrong)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, extended.cardBorder)
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 "TODAY'S COLLECTION",
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.sp,
+                style = CardOverlineStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                formatCurrency(total),
-                style = MaterialTheme.typography.headlineLarge.tabularFigures(),
-                fontWeight = FontWeight.Bold,
-                fontSize = 32.sp
-            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AnimatedContent(
+                targetState = total,
+                transitionSpec = {
+                    (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(220))) togetherWith
+                        (slideOutVertically(tween(220)) { -it / 3 } + fadeOut(tween(220)))
+                },
+                contentAlignment = Alignment.CenterStart,
+                label = "collectionAmount"
+            ) { amount ->
+                HeroCurrencyAmount(amount = amount)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${credited.size} Payments", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "${credited.size} Payments",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text(
                     "Avg ${formatCurrency(if (credited.isEmpty()) 0.0 else total / credited.size, decimals = 0)}",
-                    style = MaterialTheme.typography.bodySmall.tabularFigures()
+                    style = MaterialTheme.typography.bodySmall.tabularFigures(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(vertical = 2.dp)
+                thickness = 1.dp,
+                modifier = Modifier.padding(vertical = 12.dp)
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -155,28 +256,35 @@ private fun AiSpendSummaryCard(transactions: List<UpiTransaction>, onClick: () -
 
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, extended.cardBorderStrong)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, extended.cardBorder)
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = extended.aiInsightContainer,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Outlined.AutoAwesome,
+                        Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = extended.aiAccent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        "AI Spend Summary",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = extended.aiAccent
+                        tint = extended.aiInsightAccent,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "AI Spend Summary",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extended.aiInsightAccent
+                )
                 Text(
                     "This Month Spent",
                     style = MaterialTheme.typography.bodySmall,
@@ -185,7 +293,9 @@ private fun AiSpendSummaryCard(transactions: List<UpiTransaction>, onClick: () -
                 Text(
                     formatCurrency(spent),
                     style = MaterialTheme.typography.titleLarge.tabularFigures(),
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 topCategory?.let {
                     Text(
@@ -195,10 +305,11 @@ private fun AiSpendSummaryCard(transactions: List<UpiTransaction>, onClick: () -
                     )
                 }
             }
-            Text(
-                "→",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -211,24 +322,36 @@ private fun RecentPaymentsHeader(onViewAll: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("Recent Payments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text("Recent Payments", style = MaterialTheme.typography.titleMedium)
         TextButton(onClick = onViewAll) { Text("View All") }
     }
 }
 
 @Composable
 private fun EmptyPaymentsCard() {
+    val extended = LocalExtendedColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, extended.cardBorder)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("📭", style = MaterialTheme.typography.displaySmall)
-            Text("No payments yet", style = MaterialTheme.typography.titleSmall)
+            Icon(
+                Icons.Rounded.Inbox,
+                contentDescription = null,
+                tint = extended.textMuted,
+                modifier = Modifier.size(34.dp)
+            )
+            Text(
+                "No payments yet",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Text(
                 "Incoming UPI payments will appear here automatically",
                 style = MaterialTheme.typography.bodySmall,

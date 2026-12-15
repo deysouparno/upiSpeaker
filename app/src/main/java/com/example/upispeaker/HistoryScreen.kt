@@ -5,29 +5,35 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,17 +52,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.upispeaker.data.AiStatus
+import com.example.upispeaker.data.CategorizationStatus
 import com.example.upispeaker.data.AppDatabase
 import com.example.upispeaker.data.TransactionCategory
 import com.example.upispeaker.data.TransactionDao
@@ -177,46 +185,55 @@ private fun HistoryHeader(isCategorizing: Boolean) {
 
 @Composable
 private fun FilterBar(selected: HistoryFilter, onSelect: (HistoryFilter) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        HistoryFilter.entries.forEach { filter ->
-            FilterPill(
-                label = filter.label,
-                selected = filter == selected,
-                onClick = { onSelect(filter) }
-            )
-        }
-    }
-}
+    val options = HistoryFilter.entries
+    val selectedIndex = options.indexOf(selected)
 
-@Composable
-private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    val extended = LocalExtendedColors.current
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else extended.cardBorder
-        ),
-        modifier = Modifier.clickable(onClick = onClick)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(3.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-        )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(36.dp)) {
+            val tabWidth = maxWidth / options.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * selectedIndex.toFloat(),
+                animationSpec = spring(stiffness = 480f, dampingRatio = 0.85f),
+                label = "filterPill"
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Row(modifier = Modifier.fillMaxSize()) {
+                options.forEach { filter ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { onSelect(filter) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = filter.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (filter == selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -224,8 +241,9 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun NotificationAccessCard(onGrant: () -> Unit) {
     val extended = LocalExtendedColors.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, extended.cardBorderStrong),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, extended.cardBorder),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -273,11 +291,10 @@ private fun ColumnScope.TransactionList(
                         onClick = { onMonthClick(month) }
                     )
                 }
-                items(monthTransactions, key = { it.id }) { txn ->
-                    PaymentTransactionItem(
-                        transaction = txn,
-                        onClick = { onTransactionClick(txn) },
-                        onLongClick = { onTransactionClick(txn) }
+                item(key = "month-card-$month") {
+                    TransactionLedgerCard(
+                        transactions = monthTransactions,
+                        onClick = onTransactionClick
                     )
                 }
             }
@@ -288,54 +305,46 @@ private fun ColumnScope.TransactionList(
 @Composable
 private fun MonthHeader(month: YearMonth, spent: Double, onClick: () -> Unit) {
     val extended = LocalExtendedColors.current
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, extended.cardBorder),
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Text(
+            text = month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
-            Text(
-                text = month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, extended.cardBorderStrong)
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                Text(
+                    text = if (spent > 0) "AI Spend •" else "Summary",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (spent > 0) {
                     Text(
-                        text = if (spent > 0) "AI Spend •" else "Summary",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (spent > 0) {
-                        Text(
-                            text = formatCurrencyCompact(spent),
-                            style = MaterialTheme.typography.labelSmall.tabularFigures(),
-                            fontWeight = FontWeight.SemiBold,
-                            color = extended.debitText
-                        )
-                    }
-                    Text(
-                        text = "›",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = formatCurrencyCompact(spent),
+                        style = MaterialTheme.typography.labelSmall.tabularFigures(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = extended.debitText
                     )
                 }
+                Text(
+                    text = "›",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -343,12 +352,18 @@ private fun MonthHeader(month: YearMonth, spent: Double, onClick: () -> Unit) {
 
 @Composable
 private fun EmptyHistory() {
+    val extended = LocalExtendedColors.current
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("📭", style = MaterialTheme.typography.displayLarge)
+        Icon(
+            Icons.Rounded.Inbox,
+            contentDescription = null,
+            tint = extended.textMuted,
+            modifier = Modifier.size(34.dp)
+        )
         Spacer(modifier = Modifier.height(8.dp))
         Text("No transactions yet", style = MaterialTheme.typography.titleMedium)
         Text(
@@ -370,12 +385,12 @@ private fun BoxScope.HistoryActions(bottomPadding: Dp) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         TestActionButton(
-            icon = Icons.Filled.Delete,
+            icon = Icons.Rounded.Delete,
             label = "Clear",
             onClick = { scope.launch { dao.clearAll() } }
         )
         TestActionButton(
-            icon = Icons.Filled.PlayArrow,
+            icon = Icons.Rounded.PlayArrow,
             label = "Test",
             onClick = {
                 val direction = TransactionDirection.entries.random()
@@ -396,14 +411,13 @@ private fun BoxScope.HistoryActions(bottomPadding: Dp) {
 private fun TestActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     val extended = LocalExtendedColors.current
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, extended.cardBorderStrong),
-        shadowElevation = 6.dp,
-        modifier = Modifier.height(44.dp).clickable(onClick = onClick)
+        border = BorderStroke(1.dp, extended.cardBorder),
+        modifier = Modifier.height(38.dp).clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -411,9 +425,13 @@ private fun TestActionButton(icon: ImageVector, label: String, onClick: () -> Un
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
-            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
@@ -440,10 +458,10 @@ private suspend fun insertRandomTestTransaction(
                 } else {
                     TransactionCategory.MONEY_TRANSFER.name
                 },
-                aiStatus = if (direction == TransactionDirection.DEBIT) {
-                    AiStatus.PENDING.name
+                categorizationStatus = if (direction == TransactionDirection.DEBIT) {
+                    CategorizationStatus.PENDING_AI.name
                 } else {
-                    AiStatus.COMPLETED.name
+                    CategorizationStatus.AI_DONE.name
                 },
                 timestamp = randomTimestamp
             )

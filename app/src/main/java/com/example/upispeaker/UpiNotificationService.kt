@@ -5,7 +5,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
 import android.util.Log
-import com.example.upispeaker.data.AiStatus
+import com.example.upispeaker.data.CategorizationStatus
 import com.example.upispeaker.data.AppDatabase
 import com.example.upispeaker.data.TransactionCategory
 import com.example.upispeaker.data.TransactionDirection
@@ -19,14 +19,16 @@ import java.util.Locale
 
 /**
  * Background capture only: this service never runs the AI model (AICore blocks
- * notification listeners). It stores the raw intercepted text as PENDING rows;
- * [ForegroundAiProcessor] does extraction + categorization when the app is open.
+ * notification listeners). It checks learned merchant rules, applies the instant
+ * keyword categorizer, and stores the row as PENDING_AI;
+ * [PendingCategorizationProcessor] runs Gemini Nano when the app is in the foreground.
  */
 class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnInitListener {
 
     private lateinit var tts: TextToSpeech
     private var isTtsInitialized = false
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val keywordCategorizer = InstantKeywordCategorizer()
 
     private val targetApps = mapOf(
         "net.one97.paytm" to "Paytm",
@@ -96,7 +98,7 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
         val (title, body) = notificationTitleAndBody(sbn)
         val parsed = SmsTransactionFilter.parse(body) ?: return
         if (parsed.direction != TransactionDirection.DEBIT) return
-        val bankId = title.substringAfterLast('-').trim().ifBlank { "Bank SMS" }
+        val bankId = senderLabel(title)
 
         save(
             appName = bankId,
@@ -105,7 +107,8 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
             rawInterceptedText = parsed.maskedMessage,
             timestamp = sbn.postTime,
             upiRefId = parsed.upiRefId,
-            vpa = parsed.vpa
+            vpa = parsed.vpa,
+            merchantOrVpa = parsed.merchantOrVpa
         )
     }
 
@@ -116,10 +119,13 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
         rawInterceptedText: String,
         timestamp: Long,
         upiRefId: String? = null,
-        vpa: String? = null
+        vpa: String? = null,
+        merchantOrVpa: String? = null
     ) {
         serviceScope.launch {
-            val dao = AppDatabase.getDatabase(applicationContext).transactionDao()
+            val database = AppDatabase.getDatabase(applicationContext)
+            val dao = database.transactionDao()
+            val ruleDao = database.merchantRuleDao()
 
             // A UPI app notification and the bank SMS often describe the same payment.
             val existing = upiRefId?.let { dao.findByUpiRefId(it) }
@@ -135,22 +141,60 @@ class UpiNotificationService : NotificationListenerService(), TextToSpeech.OnIni
                 return@launch
             }
 
+            val sourceApp = if (direction == TransactionDirection.CREDIT) appName else null
+            val hint = merchantOrVpa ?: TransactionTextHints.extractName(rawInterceptedText, direction)
+            val input = CategorizationInput(
+                direction = direction,
+                merchantOrVpa = hint ?: vpa,
+                rawMessage = rawInterceptedText,
+                sourceApp = sourceApp
+            )
+            // The graph resolves VPAs, aliases and token matches, not just one exact key.
+            val learned = MerchantGraph(ruleDao.getAllRules()).resolve(input)
+
+            // No learned merchant: give the row an immediate keyword category and queue it for AI.
+            val keyword = if (learned == null) keywordCategorizer.categorize(input) else null
+
+            val isDebit = direction == TransactionDirection.DEBIT
             dao.insert(
                 UpiTransaction(
                     appName = appName,
+                    sourceApp = sourceApp,
                     amount = amount,
                     rawInterceptedText = rawInterceptedText,
                     direction = direction.name,
+                    merchantName = if (isDebit) {
+                        learned?.displayName ?: keyword?.merchantName ?: hint
+                    } else {
+                        null
+                    },
+                    senderName = if (isDebit) {
+                        null
+                    } else {
+                        learned?.displayName ?: hint ?: keyword?.merchantName
+                    },
                     vpa = vpa,
                     upiRefId = upiRefId,
-                    category = TransactionCategory.MONEY_TRANSFER.name,
-                    aiStatus = AiStatus.PENDING.name,
-                    aiInputText = null,
-                    aiOutputText = null,
-                    aiEngineUsed = UpiTransaction.AI_ENGINE_PENDING,
+                    category = learned?.category?.name
+                        ?: keyword?.category?.name
+                        ?: TransactionCategory.MONEY_TRANSFER.name,
+                    categorizationStatus = if (learned != null) {
+                        CategorizationStatus.RULE_MATCHED.name
+                    } else {
+                        CategorizationStatus.PENDING_AI.name
+                    },
+                    aiEngineUsed = if (learned != null) {
+                        UpiTransaction.AI_ENGINE_RULE
+                    } else {
+                        UpiTransaction.AI_ENGINE_KEYWORD
+                    },
                     timestamp = timestamp
                 )
             )
+            // Track usage so a node can earn auto-apply and outrank weaker candidates.
+            learned?.let {
+                ruleDao.recordRuleUse(it.normalizedKey, System.currentTimeMillis())
+            }
         }
     }
 

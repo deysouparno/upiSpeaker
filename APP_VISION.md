@@ -23,9 +23,13 @@ Single-page Android app (Jetpack Compose) that listens to push notifications fro
 - SmsTransactionFilter.kt — SMS pre-filter, amount/direction/ref/VPA extraction, account masking
 - CreditSenderExtractor.kt — sender name/phone extraction from UPI credit notifications
 - TransactionCategorizer.kt — keyword fallback + Gemini Nano structured-output categorizer
-- ForegroundAiProcessor.kt — foreground-only AI extraction/categorization of PENDING rows + regex hints
-- TransactionInspectorDialog.kt — AI inspector sheet (intercepted text, AI input/output, re-run, edit category)
-- AddManualTransactionScreen.kt — + CTA sheet, manual debit/credit entry form
+- PendingCategorizationProcessor.kt — foreground-only AI batch for PENDING_AI rows + regex hints
+- MerchantKnowledge.kt — merchant knowledge graph: key normalization, alias/token resolution, bounded prompt retrieval, self-learning
+- MerchantRule.kt — merchant graph node entity/DAO (aliases, direction, hits, confidence, source)
+- TransactionInspectorScreen.kt — full-screen AI inspector (intercepted text, AI prompt/output, re-run, edit merchant/category, learn rule)
+- AddManualTransactionScreen.kt — + CTA sheet (manual debit/credit + Import from SMS), entry forms
+- SmsImportScreen.kt — SMS inbox picker; chosen message becomes a PENDING_AI transaction
+- SmsInboxReader.kt — READ_SMS inbox query, transaction filtering, sender labels
 - CategoryUi.kt / ui/Currency.kt / ui/theme/* — category icons, INR formatting, design tokens
 - data/* — Room entity/dao/database with 90s deduplication
 - ui/theme/* — Color/Theme with extended colors

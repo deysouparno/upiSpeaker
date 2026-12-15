@@ -3,25 +3,37 @@ package com.example.upispeaker
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.upispeaker.data.AiStatus
 import com.example.upispeaker.data.AppDatabase
+import com.example.upispeaker.data.CategorizationStatus
+import com.example.upispeaker.data.MerchantRuleEntity
 import com.example.upispeaker.data.TransactionCategory
+import com.example.upispeaker.data.TransactionDirection
 import com.example.upispeaker.data.UpiTransaction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class TransactionViewModel(application: Application) : AndroidViewModel(application) {
-    private val dao = AppDatabase.getDatabase(application).transactionDao()
-    private val aiProcessor = ForegroundAiProcessor(dao)
+    private val database = AppDatabase.getDatabase(application)
+    private val transactionDao = database.transactionDao()
+    private val merchantRuleDao = database.merchantRuleDao()
+    private val aiProcessor = PendingCategorizationProcessor(transactionDao, merchantRuleDao)
 
     private val _isCategorizing = MutableStateFlow(false)
     val isCategorizing: StateFlow<Boolean> = _isCategorizing.asStateFlow()
 
-    val transactions: StateFlow<List<UpiTransaction>> = dao.getAllTransactions()
+    /**
+     * True only while the activity is actually resumed. AICore blocks inference from a
+     * background process (BACKGROUND_USE_BLOCKED), so the processor is gated on this
+     * instead of merely observing the pending queue.
+     */
+    private val _isForeground = MutableStateFlow(false)
+
+    val transactions: StateFlow<List<UpiTransaction>> = transactionDao.getAllTransactions()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -29,66 +41,140 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
         )
 
     init {
-        // Reactively process PENDING rows while the app is open (foreground only).
+        // Every foreground entry drains the queue — even when it looks empty, because
+        // rows blocked while backgrounded live in AI_FAILED and must be requeued first.
         viewModelScope.launch {
-            dao.observePendingTransactions().collect { pending ->
-                if (pending.isEmpty()) return@collect
-                _isCategorizing.value = true
-                try {
-                    aiProcessor.processPending()
-                } finally {
-                    _isCategorizing.value = false
-                }
+            _isForeground.collect { foreground ->
+                if (foreground) runProcessor()
             }
+        }
+        // New rows captured while the app is visible are picked up immediately.
+        viewModelScope.launch {
+            combine(_isForeground, transactionDao.observePendingAiTransactions()) { foreground, pending ->
+                foreground to pending
+            }.collect { (foreground, pending) ->
+                if (!foreground || pending.isEmpty()) return@collect
+                runProcessor()
+            }
+        }
+    }
+
+    /** Called from the activity lifecycle; the only thing that may start AI inference. */
+    fun setForeground(foreground: Boolean) {
+        _isForeground.value = foreground
+    }
+
+    private suspend fun runProcessor() {
+        _isCategorizing.value = true
+        try {
+            aiProcessor.processPending()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Leave the rows queued; the next foreground entry retries them.
+        } finally {
+            _isCategorizing.value = false
         }
     }
 
     /** Saves a manually entered transaction (offline cash/UPI log). */
     fun addTransaction(transaction: UpiTransaction) {
-        viewModelScope.launch { dao.insert(transaction) }
+        viewModelScope.launch { transactionDao.insert(transaction) }
     }
 
-    /** Manual category reassignment from the category detail sheet or AI inspector. */
-    fun updateCategory(transaction: UpiTransaction, category: TransactionCategory) {
+    /**
+     * Saves a transaction picked from the SMS inbox and reports its row id. If the same
+     * message was already captured by the notification listener, the existing row is
+     * reused so the user can't create a duplicate by importing it.
+     */
+    fun importTransaction(transaction: UpiTransaction, onReady: (Long) -> Unit) {
         viewModelScope.launch {
-            dao.update(
-                transaction.copy(
-                    category = category.name,
-                    aiStatus = AiStatus.COMPLETED.name
-                )
-            )
+            val existing = transactionDao.findByMessage(transaction.rawInterceptedText)
+            val id = existing?.id ?: transactionDao.insert(transaction)
+            onReady(id)
         }
     }
 
-    /** Processes every PENDING transaction with on-device AI. Foreground only. */
-    fun processPendingTransactions() {
-        viewModelScope.launch {
-            _isCategorizing.value = true
-            try {
-                aiProcessor.processPending()
-            } finally {
-                _isCategorizing.value = false
-            }
-        }
-    }
-
-    /** Inspector action: reset a row to PENDING and re-run the AI on it immediately. */
+    /**
+     * Inspector action: reset a row to PENDING_AI. The foreground queue observer picks it
+     * up immediately and re-runs the AI; if the app is not foreground the row just waits.
+     */
     fun rerunAi(transaction: UpiTransaction) {
         viewModelScope.launch {
-            dao.update(
+            transactionDao.update(
                 transaction.copy(
-                    aiStatus = AiStatus.PENDING.name,
-                    aiInputText = null,
-                    aiOutputText = null,
+                    categorizationStatus = CategorizationStatus.PENDING_AI.name,
+                    aiPrompt = null,
+                    aiRawOutput = null,
+                    aiError = null,
                     aiEngineUsed = UpiTransaction.AI_ENGINE_PENDING
                 )
             )
-            _isCategorizing.value = true
-            try {
-                aiProcessor.processById(transaction.id)
-            } finally {
-                _isCategorizing.value = false
-            }
+        }
+    }
+
+    /**
+     * Saves a user-approved merchant name/category and, when [remember] is set, teaches
+     * the app by persisting a [MerchantRuleEntity] and applying it to matching rows.
+     */
+    fun saveManualCategorization(
+        transaction: UpiTransaction,
+        merchantName: String,
+        category: TransactionCategory,
+        remember: Boolean
+    ) {
+        viewModelScope.launch {
+            val isDebit = transaction.direction == TransactionDirection.DEBIT.name
+            val cleanName = merchantName.trim()
+
+            transactionDao.update(
+                transaction.copy(
+                    merchantName = if (isDebit) {
+                        cleanName.ifBlank { transaction.merchantName }
+                    } else {
+                        transaction.merchantName
+                    },
+                    senderName = if (isDebit) {
+                        transaction.senderName
+                    } else {
+                        cleanName.ifBlank { transaction.senderName }
+                    },
+                    category = category.name,
+                    categorizationStatus = CategorizationStatus.MANUAL.name,
+                    aiError = null,
+                    aiEngineUsed = UpiTransaction.AI_ENGINE_MANUAL
+                )
+            )
+
+            if (!remember || transaction.isManual || cleanName.isBlank()) return@launch
+
+            // A correction updates the node it disagrees with — matched through VPA, aliases
+            // or tokens — instead of stacking another row per spelling.
+            val input = transaction.categorizationInput()
+            val rules = merchantRuleDao.getAllRules()
+            val rule = planUserCorrection(input, cleanName, category, rules) ?: return@launch
+            merchantRuleDao.upsertRule(rule)
+
+            // Keep past transactions of the same merchant consistent with the learned rule.
+            val graph = MerchantGraph(rules)
+            transactionDao.getAllOnce()
+                .filter {
+                    it.id != transaction.id &&
+                        it.categorizationStatus != CategorizationStatus.MANUAL.name &&
+                        graph.matches(it.categorizationInput(), rule)
+                }
+                .forEach { other ->
+                    val otherIsDebit = other.direction == TransactionDirection.DEBIT.name
+                    transactionDao.update(
+                        other.copy(
+                            merchantName = if (otherIsDebit) rule.displayName else other.merchantName,
+                            senderName = if (otherIsDebit) other.senderName else rule.displayName,
+                            category = rule.category.name,
+                            categorizationStatus = CategorizationStatus.RULE_MATCHED.name,
+                            aiEngineUsed = UpiTransaction.AI_ENGINE_RULE
+                        )
+                    )
+                }
         }
     }
 }
