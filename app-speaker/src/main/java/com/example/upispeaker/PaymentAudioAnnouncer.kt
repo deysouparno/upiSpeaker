@@ -73,10 +73,17 @@ class PaymentAudioAnnouncer(
 
     /**
      * Announces one payment, or previews the alert with [isTest] = true (bypasses quiet
-     * hours only; the master speaker toggle still applies).
+     * hours and silent mode).
+     *
+     * [settingsOverride] lets the settings sheet preview unsaved changes without writing
+     * them to disk first.
      */
-    suspend fun announce(message: String, isTest: Boolean = false) {
-        val settings = preferences.settings.first()
+    suspend fun announce(
+        message: String,
+        isTest: Boolean = false,
+        settingsOverride: SpeakerSettings? = null
+    ) {
+        val settings = settingsOverride ?: preferences.settings.first()
 
         // Muted: no chime, no voice. The caller has already stored the transaction.
         if (settings.alertMode == AlertMode.MUTED) return

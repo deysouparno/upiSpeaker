@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.upispeaker2"
+        applicationId = "com.example.upispeaker"
         minSdk = 31
         targetSdk = 35
         versionCode = 1

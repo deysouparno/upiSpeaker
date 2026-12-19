@@ -36,6 +36,7 @@ import com.example.upispeaker.feature.qr.QrCardTheme
 import com.example.upispeaker.feature.qr.QrCodeGenerator
 import com.example.upispeaker.feature.qr.UpiQrPayload
 import com.example.upispeaker.feature.qr.data.QrProfileEntity
+import com.example.upispeaker.feature.qr.qrMatrixInkArgb
 
 /**
  * Full-screen standee for a customer to scan.
@@ -72,8 +73,9 @@ fun QrFullScreenDialog(
 
         val payload = UpiQrPayload.build(profile.upiId, profile.payeeName, amount)
         val theme = QrCardTheme.fromKey(profile.themeKey)
-        val bitmap = remember(payload, theme) {
-            QrCodeGenerator.generate(payload, 1024, inkColor = theme.argb)
+        val ink = qrMatrixInkArgb(profile.themeKey, profile.useBlackQrMatrix)
+        val bitmap = remember(payload, ink) {
+            QrCodeGenerator.generate(payload, 1024, inkColor = ink)
         }
 
         Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
@@ -105,7 +107,7 @@ fun QrFullScreenDialog(
                     if (amount != null) {
                         Text(
                             text = "₹$amount",
-                            color = theme.color,
+                            color = theme.headerColor,
                             fontSize = 30.sp,
                             fontWeight = FontWeight.Bold
                         )

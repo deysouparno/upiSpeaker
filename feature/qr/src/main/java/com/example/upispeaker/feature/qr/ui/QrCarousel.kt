@@ -54,6 +54,7 @@ import com.example.upispeaker.feature.qr.QrCardTheme
 import com.example.upispeaker.feature.qr.QrCodeGenerator
 import com.example.upispeaker.feature.qr.UpiQrPayload
 import com.example.upispeaker.feature.qr.data.QrProfileEntity
+import com.example.upispeaker.feature.qr.qrMatrixInkArgb
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -120,9 +121,10 @@ fun QrStandeeCard(
 ) {
     val theme = QrCardTheme.fromKey(profile.themeKey)
     val payload = UpiQrPayload.build(profile.upiId, profile.payeeName, amount)
-    val bitmap = remember(payload, theme) {
+    val ink = qrMatrixInkArgb(profile.themeKey, profile.useBlackQrMatrix)
+    val bitmap = remember(payload, ink) {
         // H error correction: the center badge and a smudge still scan.
-        QrCodeGenerator.generate(payload, 1024, inkColor = theme.argb)
+        QrCodeGenerator.generate(payload, 1024, inkColor = ink)
     }
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
@@ -201,7 +203,7 @@ private fun StandeeHeader(theme: QrCardTheme, label: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(theme.color)
+            .background(theme.headerColor)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -265,7 +267,7 @@ private fun QrFrame(bitmap: Bitmap, theme: QrCardTheme, payeeName: String) {
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp,
-                            color = theme.color
+                            color = theme.headerColor
                         )
                     }
                 }
@@ -278,14 +280,14 @@ private fun QrFrame(bitmap: Bitmap, theme: QrCardTheme, payeeName: String) {
 private fun PrimaryPill(theme: QrCardTheme) {
     Surface(
         shape = RoundedCornerShape(4.dp),
-        color = theme.color.copy(alpha = 0.10f)
+        color = theme.accentColor
     ) {
         Text(
             text = "PRIMARY",
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.6.sp,
-            color = theme.color,
+            color = theme.headerColor,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
     }

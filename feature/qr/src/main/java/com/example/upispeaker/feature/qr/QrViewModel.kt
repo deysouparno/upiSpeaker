@@ -16,7 +16,8 @@ data class QrProfileDraft(
     val upiId: String,
     val payeeName: String,
     val isPrimary: Boolean,
-    val themeKey: String = QrCardTheme.PINE.key
+    val themeKey: String = QrCardTheme.DEFAULT.key,
+    val useBlackQrMatrix: Boolean = true
 )
 
 /** Owns the saved QR standees for the whole activity. */
@@ -46,7 +47,8 @@ class QrViewModel(application: Application) : AndroidViewModel(application) {
                         payeeName = payeeName,
                         isPrimary = draft.isPrimary,
                         sortOrder = dao.maxSortOrder() + 1,
-                        themeKey = draft.themeKey
+                        themeKey = draft.themeKey,
+                        useBlackQrMatrix = draft.useBlackQrMatrix
                     )
                 )
             } else {
@@ -56,7 +58,8 @@ class QrViewModel(application: Application) : AndroidViewModel(application) {
                         upiId = upiId,
                         payeeName = payeeName,
                         isPrimary = draft.isPrimary,
-                        themeKey = draft.themeKey
+                        themeKey = draft.themeKey,
+                        useBlackQrMatrix = draft.useBlackQrMatrix
                     )
                 )
             }

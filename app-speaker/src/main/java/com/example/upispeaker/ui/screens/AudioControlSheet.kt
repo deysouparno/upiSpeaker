@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,10 +35,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,7 +64,9 @@ import kotlin.math.roundToInt
 /**
  * Audio controls for the soundbox, opened from the Home status pill.
  *
- * Everything here is a local preference; nothing leaves the device.
+ * Every control edits a local [SpeakerSettings] draft; nothing is written to disk until
+ * **Save** is pressed, so swiping the sheet away discards the changes. The Test button
+ * previews the draft without persisting it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,14 +75,16 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
     val settings by preferences.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
+    // The draft lives as long as the sheet: closing without Save throws it away.
+    var draft by remember { mutableStateOf(settings) }
+
     var showStartPicker by rememberSaveable { mutableStateOf(false) }
     var showEndPicker by rememberSaveable { mutableStateOf(false) }
-    var volumeSlider by remember(settings.targetAlertVolumePercent) {
-        mutableFloatStateOf(settings.targetAlertVolumePercent.toFloat())
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        // Open the whole control panel at once instead of the half-height peek.
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -87,7 +92,7 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -97,7 +102,7 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Stored on this device only",
+                    text = "Changes apply when you save",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -105,21 +110,21 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
 
             SegmentedFilter(
                 options = AlertMode.entries.map { it.label },
-                selectedIndex = settings.alertMode.ordinal,
-                onSelect = { preferences.setAlertMode(AlertMode.entries[it]) },
+                selectedIndex = draft.alertMode.ordinal,
+                onSelect = { draft = draft.copy(alertMode = AlertMode.entries[it]) },
                 modifier = Modifier.fillMaxWidth()
             )
 
             SettingToggle(
                 title = "Override device volume",
                 subtitle = "Follows phone volume when off",
-                checked = settings.overrideDeviceVolume,
-                onCheckedChange = preferences::setOverrideDeviceVolume,
+                checked = draft.overrideDeviceVolume,
+                onCheckedChange = { draft = draft.copy(overrideDeviceVolume = it) },
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
 
             AnimatedVisibility(
-                visible = settings.overrideDeviceVolume,
+                visible = draft.overrideDeviceVolume,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
@@ -128,16 +133,15 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
                         Text("Alert Volume", style = MaterialTheme.typography.bodyMedium)
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = "${volumeSlider.roundToInt()}%",
+                            text = "${draft.targetAlertVolumePercent}%",
                             style = MaterialTheme.typography.labelMedium.tabularFigures(),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Slider(
-                        value = volumeSlider,
-                        onValueChange = { volumeSlider = it },
-                        onValueChangeFinished = {
-                            preferences.setTargetAlertVolumePercent(volumeSlider.roundToInt())
+                        value = draft.targetAlertVolumePercent.toFloat(),
+                        onValueChange = {
+                            draft = draft.copy(targetAlertVolumePercent = it.roundToInt())
                         },
                         valueRange = SpeakerSettings.MIN_ALERT_VOLUME_PERCENT.toFloat()..
                             SpeakerSettings.MAX_ALERT_VOLUME_PERCENT.toFloat()
@@ -148,10 +152,12 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
             OutlinedButton(
                 onClick = {
                     scope.launch {
-                        // isTest bypasses quiet hours and Silent/Vibrate for the preview.
+                        // Previews the draft: isTest bypasses quiet hours and silent mode,
+                        // settingsOverride keeps unsaved changes out of the real store.
                         SpeakerServices.announcer.announce(
                             "Rupees 250 received on Pay T M",
-                            isTest = true
+                            isTest = true,
+                            settingsOverride = draft
                         )
                     }
                 },
@@ -172,12 +178,14 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Column {
-                    if (settings.alertMode == AlertMode.VOICE) {
+                    if (draft.alertMode == AlertMode.VOICE) {
                         SettingToggle(
                             title = "Play chime before voice",
                             subtitle = "Bell tone, then the spoken amount",
-                            checked = settings.playChimeBeforeVoice,
-                            onCheckedChange = preferences::setPlayChimeBeforeVoice,
+                            checked = draft.playChimeBeforeVoice,
+                            onCheckedChange = {
+                                draft = draft.copy(playChimeBeforeVoice = it)
+                            },
                             onPreview = { scope.launch { SoundboxChime.playChime() } },
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                         )
@@ -186,8 +194,10 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
                     SettingToggle(
                         title = "Mute on Silent / Vibrate",
                         subtitle = "No audio unless the ringer is on",
-                        checked = settings.respectSilentAndVibrate,
-                        onCheckedChange = preferences::setRespectSilentAndVibrate,
+                        checked = draft.respectSilentAndVibrate,
+                        onCheckedChange = {
+                            draft = draft.copy(respectSilentAndVibrate = it)
+                        },
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                     GuardDivider()
@@ -202,9 +212,9 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
                         )
                         SegmentedFilter(
                             options = AudioRouteMode.entries.map { it.label },
-                            selectedIndex = settings.audioRouteMode.ordinal,
+                            selectedIndex = draft.audioRouteMode.ordinal,
                             onSelect = {
-                                preferences.setAudioRouteMode(AudioRouteMode.entries[it])
+                                draft = draft.copy(audioRouteMode = AudioRouteMode.entries[it])
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -213,26 +223,26 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
                     SettingToggle(
                         title = "Quiet Hours",
                         subtitle = "No announcements in this window; payments are still saved",
-                        checked = settings.quietHoursEnabled,
-                        onCheckedChange = preferences::setQuietHoursEnabled,
+                        checked = draft.quietHoursEnabled,
+                        onCheckedChange = { draft = draft.copy(quietHoursEnabled = it) },
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
-                    if (settings.quietHoursEnabled) {
+                    if (draft.quietHoursEnabled) {
                         Row(
                             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             TimeField(
                                 label = "Start",
-                                hour = settings.quietHoursStartHour,
-                                minute = settings.quietHoursStartMinute,
+                                hour = draft.quietHoursStartHour,
+                                minute = draft.quietHoursStartMinute,
                                 onClick = { showStartPicker = true },
                                 modifier = Modifier.weight(1f)
                             )
                             TimeField(
                                 label = "End",
-                                hour = settings.quietHoursEndHour,
-                                minute = settings.quietHoursEndMinute,
+                                hour = draft.quietHoursEndHour,
+                                minute = draft.quietHoursEndMinute,
                                 onClick = { showEndPicker = true },
                                 modifier = Modifier.weight(1f)
                             )
@@ -240,17 +250,32 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
                     }
                 }
             }
+
+            Button(
+                onClick = {
+                    preferences.update { draft }
+                    onDismiss()
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Text(
+                    "Save",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 
     if (showStartPicker) {
         QuietHoursTimePicker(
             title = "Quiet hours start",
-            initialHour = settings.quietHoursStartHour,
-            initialMinute = settings.quietHoursStartMinute,
+            initialHour = draft.quietHoursStartHour,
+            initialMinute = draft.quietHoursStartMinute,
             onDismiss = { showStartPicker = false },
             onConfirm = { hour, minute ->
-                preferences.setQuietHoursStart(hour, minute)
+                draft = draft.copy(quietHoursStartHour = hour, quietHoursStartMinute = minute)
                 showStartPicker = false
             }
         )
@@ -258,11 +283,11 @@ fun AudioControlSheet(onDismiss: () -> Unit) {
     if (showEndPicker) {
         QuietHoursTimePicker(
             title = "Quiet hours end",
-            initialHour = settings.quietHoursEndHour,
-            initialMinute = settings.quietHoursEndMinute,
+            initialHour = draft.quietHoursEndHour,
+            initialMinute = draft.quietHoursEndMinute,
             onDismiss = { showEndPicker = false },
             onConfirm = { hour, minute ->
-                preferences.setQuietHoursEnd(hour, minute)
+                draft = draft.copy(quietHoursEndHour = hour, quietHoursEndMinute = minute)
                 showEndPicker = false
             }
         )

@@ -15,6 +15,7 @@ import com.example.upispeaker.feature.qr.QrCardTheme
 import com.example.upispeaker.feature.qr.QrCodeGenerator
 import com.example.upispeaker.feature.qr.UpiQrPayload
 import com.example.upispeaker.feature.qr.data.QrProfileEntity
+import com.example.upispeaker.feature.qr.qrMatrixInkArgb
 import java.io.File
 import java.util.Locale
 
@@ -114,6 +115,7 @@ object QrPosterSharer {
     /** Mirrors the carousel standee card. */
     private fun renderStandee(profile: QrProfileEntity, amount: String? = null): Bitmap {
         val theme = QrCardTheme.fromKey(profile.themeKey)
+        val ink = qrMatrixInkArgb(profile.themeKey, profile.useBlackQrMatrix)
         val cleanAmount = amount?.trim()?.takeIf { it.isNotEmpty() }
         val payload = UpiQrPayload.build(profile.upiId, profile.payeeName, cleanAmount)
 
@@ -135,7 +137,7 @@ object QrPosterSharer {
         )
 
         drawHeader(canvas, card, profile, theme)
-        val frame = drawQrFrame(canvas, card, payload, theme)
+        val frame = drawQrFrame(canvas, card, payload, theme, ink)
         drawIdentity(canvas, card, frame, profile, theme, cleanAmount)
         drawFooter(canvas, card)
 
@@ -173,7 +175,11 @@ object QrPosterSharer {
         canvas.drawText(profile.upiId, WIDTH / 2f, 304f, upiPaint)
 
         val qrSize = 760
-        val qr = QrCodeGenerator.generate(payload, qrSize, inkColor = theme.argb)
+        val qr = QrCodeGenerator.generate(
+            payload,
+            qrSize,
+            inkColor = qrMatrixInkArgb(profile.themeKey, profile.useBlackQrMatrix)
+        )
         val qrTop = 380f
         canvas.drawBitmap(qr, (WIDTH - qrSize) / 2f, qrTop, null)
 
@@ -184,7 +190,7 @@ object QrPosterSharer {
                 WIDTH / 2f,
                 y,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = theme.argb
+                    color = theme.headerArgb
                     textSize = 84f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     textAlign = Paint.Align.CENTER
@@ -224,7 +230,7 @@ object QrPosterSharer {
                 Path.Direction.CW
             )
         }
-        canvas.drawPath(headerPath, fill(theme.argb))
+        canvas.drawPath(headerPath, fill(theme.headerArgb))
 
         val baseline = card.top + HEADER_HEIGHT / 2f + 11f
         canvas.drawCircle(card.left + 38f, card.top + HEADER_HEIGHT / 2f, 6f, fill(Color.WHITE))
@@ -253,7 +259,8 @@ object QrPosterSharer {
         canvas: Canvas,
         card: RectF,
         payload: String,
-        theme: QrCardTheme
+        theme: QrCardTheme,
+        ink: Int
     ): RectF {
         val frameLeft = (WIDTH - FRAME_SIZE) / 2f
         val frameTop = card.top + HEADER_HEIGHT + 60f
@@ -270,7 +277,7 @@ object QrPosterSharer {
             }
         )
 
-        val qr = QrCodeGenerator.generate(payload, QR_SIZE, inkColor = theme.argb)
+        val qr = QrCodeGenerator.generate(payload, QR_SIZE, inkColor = ink)
         val qrLeft = (WIDTH - QR_SIZE) / 2f
         val qrTop = frameTop + (FRAME_SIZE - QR_SIZE) / 2f
         canvas.drawBitmap(qr, qrLeft, qrTop, null)
@@ -288,7 +295,7 @@ object QrPosterSharer {
             WIDTH / 2f,
             badge.centerY() + 10f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.argb
+                color = theme.headerArgb
                 textSize = 30f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.CENTER
@@ -329,7 +336,7 @@ object QrPosterSharer {
         if (amount != null) {
             y += 58f
             val amountPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.argb
+                color = theme.headerArgb
                 textSize = 60f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.CENTER
@@ -349,9 +356,9 @@ object QrPosterSharer {
                 fill(
                     Color.argb(
                         26,
-                        Color.red(theme.argb),
-                        Color.green(theme.argb),
-                        Color.blue(theme.argb)
+                        Color.red(theme.headerArgb),
+                        Color.green(theme.headerArgb),
+                        Color.blue(theme.headerArgb)
                     )
                 )
             )
