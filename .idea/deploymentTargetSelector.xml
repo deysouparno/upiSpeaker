@@ -2,11 +2,11 @@
 <project version="4">
   <component name="deploymentTargetSelector">
     <selectionStates>
-      <SelectionState runConfigName="app">
+      <SelectionState runConfigName="app-speaker">
         <option name="selectionMode" value="DROPDOWN" />
         <DialogSelection />
       </SelectionState>
-      <SelectionState runConfigName="PermissionCardPreview">
+      <SelectionState runConfigName="app-expense">
         <option name="selectionMode" value="DROPDOWN" />
         <DialogSelection />
       </SelectionState>

@@ -17,5 +17,10 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "UpiSpeaker"
-include(":app")
- 
+include(":core:ui")
+include(":core:database")
+include(":core:tx-interceptor")
+include(":core:ai-categorizer")
+include(":feature:qr")
+include(":app-speaker")
+include(":app-expense")
