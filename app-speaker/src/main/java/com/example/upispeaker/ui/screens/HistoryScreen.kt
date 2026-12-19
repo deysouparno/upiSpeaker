@@ -7,7 +7,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,21 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -51,9 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +62,7 @@ import com.example.upispeaker.core.database.UpiTransaction
 import com.example.upispeaker.core.database.yearMonth
 import com.example.upispeaker.core.txinterceptor.service.isNotificationListenerEnabled
 import com.example.upispeaker.core.ui.components.SegmentedFilter
-import com.example.upispeaker.core.ui.components.PaymentTransactionItem
+import com.example.upispeaker.core.ui.components.TransactionLedgerCard
 import com.example.upispeaker.core.ui.formatCurrencyCompact
 import com.example.upispeaker.core.ui.theme.LocalExtendedColors
 import com.example.upispeaker.core.ui.theme.tabularFigures
@@ -112,7 +99,6 @@ fun HistoryScreen(
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     var hasPermission by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
-    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -170,24 +156,7 @@ fun HistoryScreen(
         }
         TransactionList(
             transactions = filteredTransactions,
-            onTransactionClick = onTransactionClick,
-            onDelete = { transaction ->
-                vm.softDeleteTransaction(transaction.id)
-                scope.launch {
-                    val result = snackbarHostState.showSnackbar(
-                        message = "Payment removed",
-                        actionLabel = "Undo",
-                        duration = SnackbarDuration.Short
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        vm.restoreTransaction(transaction.id)
-                    }
-                }
-            }
-        )
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            onTransactionClick = onTransactionClick
         )
     }
 }
@@ -286,8 +255,7 @@ private fun NotificationAccessCard(onGrant: () -> Unit) {
 @Composable
 private fun ColumnScope.TransactionList(
     transactions: List<UpiTransaction>,
-    onTransactionClick: (UpiTransaction) -> Unit,
-    onDelete: (UpiTransaction) -> Unit
+    onTransactionClick: (UpiTransaction) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -296,7 +264,8 @@ private fun ColumnScope.TransactionList(
             end = 16.dp,
             top = 8.dp,
             bottom = 24.dp
-        )
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (transactions.isEmpty()) {
             item { EmptyHistory() }
@@ -313,80 +282,11 @@ private fun ColumnScope.TransactionList(
                             .sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
                     )
                 }
-                itemsIndexed(monthTransactions, key = { _, tx -> tx.id }) { index, transaction ->
-                    SwipeableLedgerRow(
-                        transaction = transaction,
-                        shape = ledgerRowShape(index, monthTransactions.size),
-                        showDivider = index < monthTransactions.lastIndex,
-                        onClick = { onTransactionClick(transaction) },
-                        onDelete = { onDelete(transaction) }
-                    )
-                }
-                item(key = "month-gap-$month") { Spacer(modifier = Modifier.height(8.dp)) }
-            }
-        }
-    }
-}
-
-/** Rounds only the outer corners so the month still reads as one ledger card. */
-private fun ledgerRowShape(index: Int, count: Int): Shape = when {
-    count == 1 -> RoundedCornerShape(16.dp)
-    index == 0 -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-    index == count - 1 -> RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
-    else -> RectangleShape
-}
-
-/**
- * One ledger row that can be swiped left to delete it. The dismiss state snaps back
- * immediately: the row actually disappears through the Room flow, which keeps Undo able
- * to restore it without a stale dismissed state.
- */
-@Composable
-private fun SwipeableLedgerRow(
-    transaction: UpiTransaction,
-    shape: Shape,
-    showDivider: Boolean,
-    onClick: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val extended = LocalExtendedColors.current
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) onDelete()
-            false
-        }
-    )
-
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = false,
-        enableDismissFromEndToStart = true,
-        backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(shape)
-                    .background(extended.debitContainer)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Delete payment",
-                    tint = extended.debitText,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-    ) {
-        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Column {
-                PaymentTransactionItem(transaction = transaction, onClick = onClick)
-                if (showDivider) {
-                    HorizontalDivider(
-                        thickness = 0.75.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(start = 68.dp)
+                // Deleting is deliberate: tap a row and use the detail sheet, never a swipe.
+                item(key = "month-card-$month") {
+                    TransactionLedgerCard(
+                        transactions = monthTransactions,
+                        onClick = onTransactionClick
                     )
                 }
             }
