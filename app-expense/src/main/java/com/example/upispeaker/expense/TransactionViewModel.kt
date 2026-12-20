@@ -218,8 +218,11 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     fun softDeleteTransaction(id: Long) {
         viewModelScope.launch { transactionDao.softDelete(id, System.currentTimeMillis()) }
     }
-
     fun restoreTransaction(id: Long) {
         viewModelScope.launch { transactionDao.restore(id) }
+    }
+
+    fun updateTransaction(transaction: UpiTransaction) {
+        viewModelScope.launch { transactionDao.update(transaction) }
     }
 }

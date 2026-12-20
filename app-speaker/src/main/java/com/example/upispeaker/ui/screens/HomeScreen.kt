@@ -109,9 +109,11 @@ import java.time.LocalDate
 fun HomeScreen(
     transactions: List<UpiTransaction>,
     qrProfiles: List<QrProfileEntity>,
+    snackbarHostState: SnackbarHostState,
     onAddQr: () -> Unit,
     onEditQr: (QrProfileEntity) -> Unit,
     onViewAll: () -> Unit,
+    onOpenStats: () -> Unit = {},
     onTransactionClick: (UpiTransaction) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -138,7 +140,6 @@ fun HomeScreen(
     var temporaryAmount by rememberSaveable { mutableStateOf<String?>(null) }
     var fullScreenProfile by remember { mutableStateOf<QrProfileEntity?>(null) }
     var requestSheetOpen by remember { mutableStateOf(false) }
-    var statsOpen by remember { mutableStateOf(false) }
     var audioSheetOpen by remember { mutableStateOf(false) }
 
     val todayTransactions = transactions.filter { it.localDate() == LocalDate.now() }
@@ -226,7 +227,7 @@ fun HomeScreen(
                         TodayCollectionCard(
                             amount = todayCredit,
                             paymentCount = todayReceivedCount,
-                            onClick = { statsOpen = true },
+                            onClick = onOpenStats,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                         if (!hasNotificationAccess) {
@@ -286,12 +287,6 @@ fun HomeScreen(
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 16.dp)
             )
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            )
         }
     }
 
@@ -314,13 +309,6 @@ fun HomeScreen(
                 temporaryAmount = amount
                 fullScreenProfile = profile
             }
-        )
-    }
-
-    if (statsOpen) {
-        CollectionStatsSheet(
-            transactions = transactions,
-            onDismiss = { statsOpen = false }
         )
     }
 

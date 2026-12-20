@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +42,7 @@ import com.example.upispeaker.core.ui.formatCurrency
 import com.example.upispeaker.core.ui.theme.tabularFigures
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -125,37 +130,63 @@ private fun label(start: LocalDate, period: CollectionPeriod): String = when (pe
     CollectionPeriod.YEARLY -> start.year.toString()
 }
 
-/** Bottom sheet with the period toggle, the incoming-only chart and the period totals. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Dedicated stats page: period toggle, incoming-only chart and the period totals. */
 @Composable
-fun CollectionStatsSheet(transactions: List<UpiTransaction>, onDismiss: () -> Unit) {
+fun CollectionStatsScreen(
+    transactions: List<UpiTransaction>,
+    onBack: () -> Unit,
+    yearMonth: YearMonth? = null
+) {
     var periodName by rememberSaveable { mutableStateOf(CollectionPeriod.MONTHLY.name) }
     val period = CollectionPeriod.valueOf(periodName)
-    val stats = remember(transactions, period) { buildCollectionStats(transactions, period) }
+    // Anchor the buckets at today for the current month, and at the month end otherwise.
+    val anchorDate = remember(yearMonth) {
+        when {
+            yearMonth == null || yearMonth == YearMonth.now() -> LocalDate.now()
+            else -> yearMonth.atEndOfMonth()
+        }
+    }
+    val stats = remember(transactions, period, anchorDate) {
+        buildCollectionStats(transactions, period, today = anchorDate)
+    }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Column(
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Column {
                 Text(
                     text = "Collection Stats",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Incoming payments only",
+                    text = buildString {
+                        append("Incoming payments only")
+                        yearMonth?.let {
+                            append(" · ")
+                            append(it.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())))
+                        }
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             SegmentedFilter(
                 options = CollectionPeriod.entries.map { it.label },
                 selectedIndex = period.ordinal,

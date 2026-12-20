@@ -2,57 +2,66 @@ package com.example.upispeaker
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.example.upispeaker.core.database.TransactionDirection
 import com.example.upispeaker.core.ui.components.UpiBottomBar
+import com.example.upispeaker.core.ui.navigation.defaultEnterTransition
+import com.example.upispeaker.core.ui.navigation.defaultExitTransition
+import com.example.upispeaker.core.ui.navigation.defaultPopEnterTransition
+import com.example.upispeaker.core.ui.navigation.defaultPopExitTransition
+import com.example.upispeaker.core.ui.navigation.modalEnterTransition
+import com.example.upispeaker.core.ui.navigation.modalExitTransition
+import com.example.upispeaker.core.ui.navigation.navigateToTab
 import com.example.upispeaker.core.ui.theme.UpiSpeakerTheme
 import com.example.upispeaker.feature.qr.QrViewModel
 import com.example.upispeaker.feature.qr.data.QrProfileEntity
 import com.example.upispeaker.feature.qr.ui.QrEditorSheet
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.example.upispeaker.navigation.SpeakerAddManualRoute
+import com.example.upispeaker.navigation.SpeakerHistoryRoute
+import com.example.upispeaker.navigation.SpeakerHomeRoute
+import com.example.upispeaker.navigation.SpeakerSmsImportRoute
+import com.example.upispeaker.navigation.SpeakerStatsRoute
+import com.example.upispeaker.navigation.SpeakerTransactionDetailRoute
 import com.example.upispeaker.core.ui.screens.AddManualTransactionScreen
 import com.example.upispeaker.core.ui.screens.AddTransactionOptionSheet
+import com.example.upispeaker.ui.screens.CollectionStatsScreen
 import com.example.upispeaker.ui.screens.HistoryScreen
 import com.example.upispeaker.ui.screens.HomeScreen
 import com.example.upispeaker.ui.screens.SmsImportScreen
 import com.example.upispeaker.ui.screens.TransactionDetailSheet
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,148 +84,194 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class PageKind { HOME, HISTORY, ADD_MANUAL, SMS_IMPORT }
-
 @Composable
 fun MainApp() {
+    val navController = rememberNavController()
     val vm: TransactionViewModel = viewModel()
     val qrVm: QrViewModel = viewModel()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val customCategories by vm.customCategories.collectAsStateWithLifecycle()
     val qrProfiles by qrVm.profiles.collectAsStateWithLifecycle()
 
-    var selected by rememberSaveable { mutableIntStateOf(0) }
+    // In-place sheets stay overlays; they are not destinations.
     var addSheetOpen by remember { mutableStateOf(false) }
-    var manualEntryType by rememberSaveable { mutableStateOf<String?>(null) }
-    var smsImportOpen by rememberSaveable { mutableStateOf(false) }
     var qrEditorOpen by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<QrProfileEntity?>(null) }
-    var editingTransactionId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var detailTransactionId by rememberSaveable { mutableStateOf<Long?>(null) }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val manualType = manualEntryType?.let { name ->
-        TransactionDirection.entries.firstOrNull { it.name == name }
-    }
-    val editingTransaction = editingTransactionId?.let { id ->
-        transactions.firstOrNull { it.id == id }
-    }
-
-    val page = when {
-        smsImportOpen -> PageKind.SMS_IMPORT
-        manualType != null || editingTransaction != null -> PageKind.ADD_MANUAL
-        selected == 0 -> PageKind.HOME
-        else -> PageKind.HISTORY
-    }
-
-    BackHandler(enabled = page != PageKind.HOME) {
-        when {
-            smsImportOpen -> smsImportOpen = false
-            editingTransactionId != null -> editingTransactionId = null
-            manualEntryType != null -> manualEntryType = null
-            selected != 0 -> selected = 0
-        }
-    }
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val destination = backStackEntry?.destination
+    val showBottomBar = destination?.hasRoute(SpeakerHomeRoute::class) == true ||
+        destination?.hasRoute(SpeakerHistoryRoute::class) == true
+    val selectedTab = if (destination?.hasRoute(SpeakerHistoryRoute::class) == true) 1 else 0
 
     val openQrEditor: (QrProfileEntity?) -> Unit = { profile ->
         editingProfile = profile
         qrEditorOpen = true
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                AnimatedVisibility(
-                    visible = page == PageKind.HOME || page == PageKind.HISTORY,
-                    enter = slideInVertically { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut()
-                ) {
-                    UpiBottomBar(
-                        selected = selected,
-                        onSelect = { selected = it },
-                        onAddClick = { addSheetOpen = true },
-                        addSheetOpen = addSheetOpen
-                    )
-                }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        // Root-level host: quick-mute and Undo survive page changes.
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
+                UpiBottomBar(
+                    selected = selectedTab,
+                    onSelect = { index ->
+                        navController.navigateToTab(
+                            if (index == 0) SpeakerHomeRoute else SpeakerHistoryRoute
+                        )
+                    },
+                    onAddClick = { addSheetOpen = true },
+                    addSheetOpen = addSheetOpen
+                )
             }
-        ) { innerPadding ->
-            val slideDistancePx = with(LocalDensity.current) { 24.dp.roundToPx() }
-            AnimatedContent(
-                targetState = page,
-                transitionSpec = {
-                    val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                    // Forward: the new page enters from the right and the old one exits
-                    // left. Back reverses it, so the previous page returns from the left.
-                    (slideInHorizontally(tween(200)) { slideDistancePx * direction } + fadeIn(tween(200))) togetherWith
-                        (slideOutHorizontally(tween(200)) { -slideDistancePx * direction } + fadeOut(tween(200)))
-                },
-                label = "page",
-                modifier = Modifier.fillMaxSize()
-            ) { target ->
-                when (target) {
-                    PageKind.HOME -> HomeScreen(
-                        transactions = transactions,
-                        qrProfiles = qrProfiles,
-                        onAddQr = { openQrEditor(null) },
-                        onEditQr = { openQrEditor(it) },
-                        onViewAll = { selected = 1 },
-                        onTransactionClick = { detailTransactionId = it.id },
-                        modifier = Modifier.padding(innerPadding)
-                    )
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = SpeakerHomeRoute,
+            modifier = Modifier.padding(innerPadding),
+            enterTransition = { defaultEnterTransition() },
+            exitTransition = { defaultExitTransition() },
+            popEnterTransition = { defaultPopEnterTransition() },
+            popExitTransition = { defaultPopExitTransition() }
+        ) {
+            composable<SpeakerHomeRoute> {
+                HomeScreen(
+                    transactions = transactions,
+                    qrProfiles = qrProfiles,
+                    snackbarHostState = snackbarHostState,
+                    onAddQr = { openQrEditor(null) },
+                    onEditQr = { openQrEditor(it) },
+                    onViewAll = { navController.navigateToTab(SpeakerHistoryRoute) },
+                    onOpenStats = { navController.navigate(SpeakerStatsRoute()) },
+                    onTransactionClick = {
+                        navController.navigate(SpeakerTransactionDetailRoute(it.id))
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
-                    PageKind.HISTORY -> HistoryScreen(
-                        modifier = Modifier.padding(innerPadding),
-                        vm = vm,
-                        onTransactionClick = { detailTransactionId = it.id }
-                    )
+            composable<SpeakerHistoryRoute> {
+                HistoryScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    vm = vm,
+                    onTransactionClick = {
+                        navController.navigate(SpeakerTransactionDetailRoute(it.id))
+                    }
+                )
+            }
 
-                    PageKind.ADD_MANUAL -> AddManualTransactionScreen(
-                        type = manualType
-                            ?: editingTransaction?.direction?.let { name ->
-                                TransactionDirection.entries.firstOrNull { it.name == name }
+            composable<SpeakerAddManualRoute> { entry ->
+                val route = entry.toRoute<SpeakerAddManualRoute>()
+                val editing = route.editingTransactionId?.let { id ->
+                    transactions.firstOrNull { it.id == id }
+                }
+                val direction = TransactionDirection.entries
+                    .firstOrNull { it.name == route.direction }
+                    ?: TransactionDirection.DEBIT
+                AddManualTransactionScreen(
+                    type = direction,
+                    onBack = { navController.popBackStack() },
+                    onSave = { transaction ->
+                        if (editing != null) {
+                            vm.updateTransaction(transaction)
+                        } else {
+                            vm.addTransaction(transaction)
+                        }
+                        navController.popBackStack()
+                    },
+                    editingTransaction = editing,
+                    customCategories = customCategories,
+                    onCreateCustomCategory = vm::createCustomCategory,
+                    onDeleteCustomCategory = vm::deleteCustomCategory,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            composable<SpeakerSmsImportRoute> {
+                SmsImportScreen(
+                    onBack = { navController.popBackStack() },
+                    onPick = { transaction ->
+                        vm.importTransaction(transaction) {}
+                        navController.popBackStack()
+                    },
+                    existingTransactions = transactions,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            composable<SpeakerStatsRoute>(
+                enterTransition = { modalEnterTransition() },
+                exitTransition = { modalExitTransition() },
+                popEnterTransition = { modalEnterTransition() },
+                popExitTransition = { modalExitTransition() }
+            ) { entry ->
+                val route = entry.toRoute<SpeakerStatsRoute>()
+                CollectionStatsScreen(
+                    transactions = transactions,
+                    onBack = { navController.popBackStack() },
+                    yearMonth = route.yearMonth?.let { YearMonth.parse(it) }
+                )
+            }
+
+            composable<SpeakerTransactionDetailRoute>(
+                enterTransition = { modalEnterTransition() },
+                exitTransition = { modalExitTransition() },
+                popEnterTransition = { modalEnterTransition() },
+                popExitTransition = { modalExitTransition() }
+            ) { entry ->
+                val route = entry.toRoute<SpeakerTransactionDetailRoute>()
+                val transaction = transactions.firstOrNull { it.id == route.transactionId }
+                if (transaction != null) {
+                    TransactionDetailSheet(
+                        transaction = transaction,
+                        onDismiss = { navController.popBackStack() },
+                        onEdit = { edited ->
+                            navController.navigate(
+                                SpeakerAddManualRoute(edited.direction, edited.id)
+                            ) {
+                                popUpTo<SpeakerTransactionDetailRoute> { inclusive = true }
                             }
-                            ?: TransactionDirection.DEBIT,
-                        onBack = {
-                            manualEntryType = null
-                            editingTransactionId = null
                         },
-                        onSave = { transaction ->
-                            if (editingTransactionId != null) {
-                                vm.updateTransaction(transaction)
-                            } else {
-                                vm.addTransaction(transaction)
+                        onDelete = { deleted ->
+                            vm.softDeleteTransaction(deleted.id)
+                            navController.popBackStack()
+                            scope.launch {
+                                // Five seconds to undo, then the snackbar goes away.
+                                val dismissJob = launch {
+                                    delay(5_000)
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                }
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "Payment removed",
+                                    actionLabel = "Undo",
+                                    duration = SnackbarDuration.Indefinite
+                                )
+                                dismissJob.cancel()
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    vm.restoreTransaction(deleted.id)
+                                }
                             }
-                            manualEntryType = null
-                            editingTransactionId = null
                         },
-                        editingTransaction = editingTransaction,
-                        customCategories = customCategories,
-                        onCreateCustomCategory = vm::createCustomCategory,
-                        onDeleteCustomCategory = vm::deleteCustomCategory,
-                        modifier = Modifier.padding(innerPadding)
-                    )
-
-                    PageKind.SMS_IMPORT -> SmsImportScreen(
-                        onBack = { smsImportOpen = false },
-                        onPick = { transaction ->
-                            smsImportOpen = false
-                            vm.importTransaction(transaction) {}
-                        },
-                        existingTransactions = transactions,
-                        modifier = Modifier.padding(innerPadding)
+                        onSplit = { merged ->
+                            vm.splitMergedTransaction(merged)
+                            navController.popBackStack()
+                        }
                     )
                 }
             }
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 16.dp)
-        )
     }
 
     if (addSheetOpen) {
@@ -224,11 +279,11 @@ fun MainApp() {
             onDismiss = { addSheetOpen = false },
             onSelect = { type ->
                 addSheetOpen = false
-                manualEntryType = type.name
+                navController.navigate(SpeakerAddManualRoute(direction = type.name))
             },
             onImportSms = {
                 addSheetOpen = false
-                smsImportOpen = true
+                navController.navigate(SpeakerSmsImportRoute)
             },
             onAddQr = {
                 addSheetOpen = false
@@ -252,44 +307,6 @@ fun MainApp() {
             onSetPrimary = { profile ->
                 qrVm.setPrimary(profile)
                 editingProfile = profile.copy(isPrimary = true)
-            }
-        )
-    }
-
-    val detailTransaction = detailTransactionId?.let { id ->
-        transactions.firstOrNull { it.id == id }
-    }
-    if (detailTransaction != null) {
-        TransactionDetailSheet(
-            transaction = detailTransaction,
-            onDismiss = { detailTransactionId = null },
-            onEdit = { transaction ->
-                detailTransactionId = null
-                editingTransactionId = transaction.id
-            },
-            onDelete = { transaction ->
-                detailTransactionId = null
-                vm.softDeleteTransaction(transaction.id)
-                scope.launch {
-                    // Exactly five seconds to undo, then the snackbar goes away.
-                    val dismissJob = launch {
-                        delay(5_000)
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                    }
-                    val result = snackbarHostState.showSnackbar(
-                        message = "Payment removed",
-                        actionLabel = "Undo",
-                        duration = SnackbarDuration.Indefinite
-                    )
-                    dismissJob.cancel()
-                    if (result == SnackbarResult.ActionPerformed) {
-                        vm.restoreTransaction(transaction.id)
-                    }
-                }
-            },
-            onSplit = { transaction ->
-                detailTransactionId = null
-                vm.splitMergedTransaction(transaction)
             }
         )
     }

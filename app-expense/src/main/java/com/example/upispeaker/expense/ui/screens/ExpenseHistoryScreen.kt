@@ -48,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -94,7 +93,6 @@ private enum class HistoryFilter(val label: String) {
 fun HistoryScreen(
     modifier: Modifier = Modifier,
     vm: TransactionViewModel = viewModel(),
-    innerPadding: PaddingValues = PaddingValues(0.dp),
     onMonthClick: (YearMonth) -> Unit = {},
     onTransactionClick: (UpiTransaction) -> Unit = {}
 ) {
@@ -141,14 +139,13 @@ fun HistoryScreen(
             }
             TransactionList(
                 transactions = filteredTransactions,
-                bottomPadding = innerPadding.calculateBottomPadding(),
                 onMonthClick = onMonthClick,
                 onTransactionClick = onTransactionClick
             )
         }
         // Clear/Test are developer tools: never ship them in release builds.
         if (BuildConfig.DEBUG) {
-            HistoryActions(bottomPadding = innerPadding.calculateBottomPadding())
+            HistoryActions()
         }
     }
 }
@@ -212,7 +209,6 @@ private fun NotificationAccessCard(onGrant: () -> Unit) {
 @Composable
 private fun ColumnScope.TransactionList(
     transactions: List<UpiTransaction>,
-    bottomPadding: Dp,
     onMonthClick: (YearMonth) -> Unit,
     onTransactionClick: (UpiTransaction) -> Unit
 ) {
@@ -222,7 +218,7 @@ private fun ColumnScope.TransactionList(
             start = 16.dp,
             end = 16.dp,
             top = 8.dp,
-            bottom = bottomPadding + 120.dp
+            bottom = 24.dp
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -323,13 +319,13 @@ private fun EmptyHistory() {
 }
 
 @Composable
-private fun BoxScope.HistoryActions(bottomPadding: Dp) {
+private fun BoxScope.HistoryActions() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember(context) { AppDatabase.getDatabase(context).transactionDao() }
 
     Column(
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomPadding + 16.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         TestActionButton(
