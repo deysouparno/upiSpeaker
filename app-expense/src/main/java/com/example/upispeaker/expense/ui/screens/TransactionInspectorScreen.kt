@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.upispeaker.core.database.CategorizationStatus
@@ -68,6 +70,7 @@ import com.example.upispeaker.core.ui.theme.AmountPillStyle
 import kotlinx.coroutines.launch
 import com.example.upispeaker.core.ui.theme.LocalExtendedColors
 import com.example.upispeaker.core.ui.theme.tabularFigures
+import java.util.Locale
 
 /**
  * Full-screen transaction inspector.
@@ -81,11 +84,18 @@ fun TransactionInspectorScreen(
     transaction: UpiTransaction,
     onBack: () -> Unit,
     onRerunAi: (UpiTransaction) -> Unit,
-    onSave: (merchantName: String, category: TransactionCategory, remember: Boolean) -> Unit
+    onSave: (
+        amount: String,
+        merchantName: String,
+        category: TransactionCategory,
+        remember: Boolean
+    ) -> Unit,
+    onDelete: (UpiTransaction) -> Unit = {}
 ) {
     val isDebit = transaction.direction == TransactionDirection.DEBIT.name
     val remoteName = transaction.merchantName ?: transaction.senderName.orEmpty()
 
+    var amountText by remember(transaction.id) { mutableStateOf(transaction.amount) }
     var merchantName by remember(transaction.id) { mutableStateOf(remoteName) }
     var category by remember(transaction.id) { mutableStateOf(transaction.categoryEnum()) }
     var rememberRule by remember(transaction.id) { mutableStateOf(true) }
@@ -97,10 +107,16 @@ fun TransactionInspectorScreen(
 
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val amountValue = amountText.toDoubleOrNull() ?: 0.0
     val submit: () -> Unit = {
         keyboard?.hide()
         focusManager.clearFocus()
-        onSave(merchantName, category, rememberRule)
+        onSave(
+            String.format(Locale.US, "%.2f", amountValue),
+            merchantName,
+            category,
+            rememberRule
+        )
     }
 
     BackHandler(onBack = onBack)
@@ -116,7 +132,7 @@ fun TransactionInspectorScreen(
                     .only(WindowInsetsSides.Bottom)
             )
     ) {
-        InspectorTopBar(onBack = onBack)
+        InspectorTopBar(onBack = onBack, onDelete = { onDelete(transaction) })
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -126,6 +142,20 @@ fun TransactionInspectorScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             InspectorHeader(transaction)
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { input ->
+                    if (input.isEmpty() || input.matches(Regex("""\d{0,9}(\.\d{0,2})?"""))) {
+                        amountText = input
+                    }
+                },
+                label = { Text("Amount") },
+                prefix = { Text("₹") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
 
             OutlinedTextField(
                 value = merchantName,
@@ -184,7 +214,7 @@ fun TransactionInspectorScreen(
 
         Button(
             onClick = submit,
-            enabled = merchantName.isNotBlank(),
+            enabled = merchantName.isNotBlank() && amountValue > 0.0,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
@@ -196,7 +226,7 @@ fun TransactionInspectorScreen(
 }
 
 @Composable
-private fun InspectorTopBar(onBack: () -> Unit) {
+private fun InspectorTopBar(onBack: () -> Unit, onDelete: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -215,8 +245,16 @@ private fun InspectorTopBar(onBack: () -> Unit) {
             "Transaction details",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f)
         )
+        IconButton(onClick = onDelete) {
+            Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = "Delete payment",
+                tint = MaterialTheme.colorScheme.error
+            )
+        }
     }
 }
 

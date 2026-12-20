@@ -213,4 +213,13 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
                 }
         }
     }
+
+    /** Hides the payment from every UI query; [restoreTransaction] brings it back. */
+    fun softDeleteTransaction(id: Long) {
+        viewModelScope.launch { transactionDao.softDelete(id, System.currentTimeMillis()) }
+    }
+
+    fun restoreTransaction(id: Long) {
+        viewModelScope.launch { transactionDao.restore(id) }
+    }
 }

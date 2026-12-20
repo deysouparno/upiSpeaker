@@ -11,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,11 +88,13 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var speakerActive by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+    var notificationAccessGranted by remember {
+        mutableStateOf(isNotificationListenerEnabled(context))
+    }
 
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            speakerActive = isNotificationListenerEnabled(context)
+            notificationAccessGranted = isNotificationListenerEnabled(context)
         }
     }
 
@@ -103,8 +109,8 @@ fun HomeScreen(
     ) {
         item {
             HomeTopBar(
-                speakerActive = speakerActive,
-                onSpeakerClick = {
+                notificationAccessGranted = notificationAccessGranted,
+                onAccessClick = {
                     context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 }
             )
@@ -128,26 +134,45 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeTopBar(speakerActive: Boolean, onSpeakerClick: () -> Unit) {
+private fun HomeTopBar(notificationAccessGranted: Boolean, onAccessClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("UPI Speaker", style = MaterialTheme.typography.titleLarge)
+        Text("Expense Tracker", style = MaterialTheme.typography.titleLarge)
         Spacer(modifier = Modifier.weight(1f))
-        SpeakerBadge(active = speakerActive, onClick = onSpeakerClick)
+        AutoTrackBadge(granted = notificationAccessGranted, onClick = onAccessClick)
     }
 }
 
+/**
+ * Compact notification-access pill: emerald when the listener is granted, amber when the
+ * user still has to allow it. Tapping opens the system notification-access settings.
+ */
 @Composable
-private fun SpeakerBadge(active: Boolean, onClick: () -> Unit) {
+private fun AutoTrackBadge(granted: Boolean, onClick: () -> Unit) {
     val extended = LocalExtendedColors.current
+    val darkTheme = isSystemInDarkTheme()
+
+    val dotColor = when {
+        granted -> extended.creditText
+        darkTheme -> Color(0xFFFBBF24)
+        else -> Color(0xFF9A5B00)
+    }
+    val label = if (granted) "Auto-track" else "Allow Access"
+    val description = if (granted) {
+        "Auto-tracking active. Tap to manage notification access."
+    } else {
+        "Auto-tracking off. Tap to allow notification access."
+    }
+
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
+            .semantics { contentDescription = description }
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -158,17 +183,10 @@ private fun SpeakerBadge(active: Boolean, onClick: () -> Unit) {
                 modifier = Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (active) MaterialTheme.colorScheme.primary else extended.debitText
-                    )
+                    .background(dotColor)
             )
             Text(
-                text = "Speaker",
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = if (active) "Active" else "Off",
+                text = label,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface

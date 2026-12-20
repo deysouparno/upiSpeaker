@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,8 +31,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -49,6 +55,8 @@ import com.example.upispeaker.expense.ui.screens.HistoryScreen
 import com.example.upispeaker.expense.ui.screens.HomeScreen
 import com.example.upispeaker.expense.ui.screens.SmsImportScreen
 import com.example.upispeaker.expense.ui.screens.TransactionInspectorScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
@@ -107,6 +115,8 @@ fun MainApp() {
     var manualEntryType by rememberSaveable { mutableStateOf<String?>(null) }
     var addSheetOpen by remember { mutableStateOf(false) }
     var inspectedTransactionId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val vm: TransactionViewModel = viewModel()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val customCategories by vm.customCategories.collectAsStateWithLifecycle()
@@ -272,13 +282,44 @@ fun MainApp() {
                     transaction = transaction,
                     onBack = { inspectedTransactionId = null },
                     onRerunAi = { vm.rerunAi(it) },
-                    onSave = { merchantName, category, remember ->
-                        vm.saveManualCategorization(transaction, merchantName, category, remember)
+                    onSave = { amount, merchantName, category, remember ->
+                        vm.saveManualCategorization(
+                            transaction.copy(amount = amount, isEdited = true),
+                            merchantName,
+                            category,
+                            remember
+                        )
                         inspectedTransactionId = null
+                    },
+                    onDelete = { deleted ->
+                        inspectedTransactionId = null
+                        vm.softDeleteTransaction(deleted.id)
+                        scope.launch {
+                            // Five seconds to undo, then the snackbar goes away.
+                            val dismissJob = launch {
+                                delay(5_000)
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                            }
+                            val result = snackbarHostState.showSnackbar(
+                                message = "Payment removed",
+                                actionLabel = "Undo",
+                                duration = SnackbarDuration.Indefinite
+                            )
+                            dismissJob.cancel()
+                            if (result == SnackbarResult.ActionPerformed) {
+                                vm.restoreTransaction(deleted.id)
+                            }
+                        }
                     }
                 )
             }
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+        )
     }
 
     if (addSheetOpen) {
