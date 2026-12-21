@@ -102,6 +102,8 @@ fun AddTransactionOptionSheet(
     onDismiss: () -> Unit,
     onSelect: (TransactionDirection) -> Unit,
     onImportSms: () -> Unit,
+    /** Only apps with a dedicated paste page pass this; the row is hidden otherwise. */
+    onPasteSms: (() -> Unit)? = null,
     /** Only apps that own the QR feature (speaker) pass this; the row is hidden otherwise. */
     onAddQr: (() -> Unit)? = null
 ) {
@@ -144,6 +146,18 @@ fun AddTransactionOptionSheet(
                 signFontSize = 13.sp,
                 onClick = onImportSms
             )
+            val pasteSms = onPasteSms
+            if (pasteSms != null) {
+                AddOptionRow(
+                    label = "Paste SMS",
+                    subtitle = "Paste a bank message, check the details, then add it",
+                    sign = "TXT",
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    container = MaterialTheme.colorScheme.primaryContainer,
+                    signFontSize = 13.sp,
+                    onClick = pasteSms
+                )
+            }
             val addQr = onAddQr
             if (addQr != null) {
                 AddOptionRow(

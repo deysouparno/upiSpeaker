@@ -92,6 +92,7 @@ fun MainApp() {
     val vm: TransactionViewModel = viewModel()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val customCategories by vm.customCategories.collectAsStateWithLifecycle()
+    val reviewCandidates by vm.reviewCandidates.collectAsStateWithLifecycle()
 
     // AICore refuses inference from a non-foreground process, so the AI queue is only
     // drained between ON_RESUME and ON_PAUSE.
@@ -204,13 +205,12 @@ fun MainApp() {
             composable<SmsImportRoute> {
                 SmsImportScreen(
                     onBack = { navController.popBackStack() },
-                    onPick = { transaction ->
-                        vm.importTransaction(transaction) { id ->
-                            navController.navigate(TransactionInspectorRoute(id)) {
-                                popUpTo<SmsImportRoute> { inclusive = true }
-                            }
-                        }
+                    transactions = transactions,
+                    reviewCandidates = reviewCandidates,
+                    onConfirmReview = { candidate, amount, direction ->
+                        vm.confirmReview(candidate, amount, direction)
                     },
+                    onDismissReview = vm::dismissReview,
                     modifier = Modifier.fillMaxSize()
                 )
             }

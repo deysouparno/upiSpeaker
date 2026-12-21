@@ -2,9 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Used only by the manual "Import from SMS" picker, never by the background listener. -->
-    <uses-permission android:name="android.permission.READ_SMS" />
-
     <!-- Package visibility (API 30+): lets the app bind to the installed TTS engine. -->
     <queries>
         <intent>

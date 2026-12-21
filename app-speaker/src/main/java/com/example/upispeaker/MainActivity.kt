@@ -50,6 +50,7 @@ import com.example.upispeaker.navigation.SpeakerAddManualRoute
 import com.example.upispeaker.navigation.SpeakerHistoryRoute
 import com.example.upispeaker.navigation.SpeakerHomeRoute
 import com.example.upispeaker.navigation.SpeakerSmsImportRoute
+import com.example.upispeaker.navigation.SpeakerSmsPasteRoute
 import com.example.upispeaker.navigation.SpeakerStatsRoute
 import com.example.upispeaker.navigation.SpeakerTransactionDetailRoute
 import com.example.upispeaker.core.ui.screens.AddManualTransactionScreen
@@ -58,6 +59,7 @@ import com.example.upispeaker.ui.screens.CollectionStatsScreen
 import com.example.upispeaker.ui.screens.HistoryScreen
 import com.example.upispeaker.ui.screens.HomeScreen
 import com.example.upispeaker.ui.screens.SmsImportScreen
+import com.example.upispeaker.ui.screens.SmsPasteScreen
 import com.example.upispeaker.ui.screens.TransactionDetailSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -91,6 +93,8 @@ fun MainApp() {
     val qrVm: QrViewModel = viewModel()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val customCategories by vm.customCategories.collectAsStateWithLifecycle()
+    val reviewCandidates by vm.reviewCandidates.collectAsStateWithLifecycle()
+    val learnedSmsRules by vm.learnedSmsRules.collectAsStateWithLifecycle()
     val qrProfiles by qrVm.profiles.collectAsStateWithLifecycle()
 
     // In-place sheets stay overlays; they are not destinations.
@@ -158,6 +162,10 @@ fun MainApp() {
                     onTransactionClick = {
                         navController.navigate(SpeakerTransactionDetailRoute(it.id))
                     },
+                    reviewCandidates = reviewCandidates,
+                    onConfirmReview = vm::confirmSuggestedReview,
+                    onDismissReview = vm::dismissReview,
+                    onOpenReview = { navController.navigate(SpeakerSmsImportRoute) },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -168,7 +176,11 @@ fun MainApp() {
                     vm = vm,
                     onTransactionClick = {
                         navController.navigate(SpeakerTransactionDetailRoute(it.id))
-                    }
+                    },
+                    reviewCandidates = reviewCandidates,
+                    onConfirmReview = vm::confirmSuggestedReview,
+                    onDismissReview = vm::dismissReview,
+                    onOpenReview = { navController.navigate(SpeakerSmsImportRoute) }
                 )
             }
 
@@ -202,11 +214,26 @@ fun MainApp() {
             composable<SpeakerSmsImportRoute> {
                 SmsImportScreen(
                     onBack = { navController.popBackStack() },
-                    onPick = { transaction ->
-                        vm.importTransaction(transaction) {}
-                        navController.popBackStack()
+                    onPasteSms = { navController.navigate(SpeakerSmsPasteRoute) },
+                    transactions = transactions,
+                    reviewCandidates = reviewCandidates,
+                    learnedRules = learnedSmsRules,
+                    onConfirmReview = { candidate, amount, direction, remember ->
+                        vm.confirmReview(candidate, amount, direction, remember) {}
                     },
-                    existingTransactions = transactions,
+                    onDismissReview = vm::dismissReview,
+                    onRememberSender = vm::rememberSender,
+                    onDeleteLearnedRule = vm::deleteLearnedRule,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            composable<SpeakerSmsPasteRoute> {
+                SmsPasteScreen(
+                    onBack = { navController.popBackStack() },
+                    onAddPayment = { draft, onResult ->
+                        vm.addPastedSms(draft, onResult)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -284,6 +311,10 @@ fun MainApp() {
             onImportSms = {
                 addSheetOpen = false
                 navController.navigate(SpeakerSmsImportRoute)
+            },
+            onPasteSms = {
+                addSheetOpen = false
+                navController.navigate(SpeakerSmsPasteRoute)
             },
             onAddQr = {
                 addSheetOpen = false

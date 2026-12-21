@@ -17,7 +17,7 @@ Single-page Android app (Jetpack Compose) that listens to push notifications fro
 - parsing/SmsTransactionFilter.kt — SMS pre-filter, amount/direction/ref/VPA extraction, account masking
 - parsing/CreditSenderExtractor.kt — sender name/phone extraction from UPI credit notifications
 - parsing/TransactionTextHints.kt — UPI/DR/<ref>/<name> hints + fallback title-casing
-- parsing/SmsInboxReader.kt — READ_SMS inbox query, transaction filtering, sender labels
+- parsing/SenderLabel.kt — bank sender ID to readable label
 - ai/TransactionCategorizer.kt — categorization contract: input, result, availability, exception
 - ai/CategorizationPrompt.kt — bounded prompt assembly + message noise cleaning
 - ai/GeminiNanoCategorizer.kt — Gemini Nano structured-output categorizer
@@ -32,7 +32,7 @@ Single-page Android app (Jetpack Compose) that listens to push notifications fro
 - ui/screens/CategoryDetailScreen.kt — payments of one category for a month + category reassignment
 - ui/screens/TransactionInspectorScreen.kt — full-screen AI inspector (intercepted text, AI prompt/output, re-run, edit merchant/category, learn rule)
 - ui/screens/AddManualTransactionScreen.kt — + CTA sheet (manual debit/credit + Import from SMS), entry forms
-- ui/screens/SmsImportScreen.kt — SMS inbox picker; chosen message becomes a PENDING_AI transaction
+- ui/screens/SmsImportScreen.kt — captured-SMS transactions + review queue; paste page
 - ui/components/PaymentTransactionItem.kt — ledger row
 - ui/components/BreakdownCard.kt — bar chart with weekly/monthly/quarterly/yearly dropdown
 - ui/components/UpiBottomBar.kt — custom compact bottom bar

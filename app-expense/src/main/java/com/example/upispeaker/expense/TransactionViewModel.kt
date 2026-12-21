@@ -12,9 +12,14 @@ import com.example.upispeaker.core.ai.planUserCorrection
 import com.example.upispeaker.core.database.AppDatabase
 import com.example.upispeaker.core.database.CategorizationStatus
 import com.example.upispeaker.core.database.CustomCategoryEntity
+import com.example.upispeaker.core.database.SmsReviewEntity
+import com.example.upispeaker.core.database.SmsReviewRetention
 import com.example.upispeaker.core.database.TransactionCategory
 import com.example.upispeaker.core.database.TransactionDirection
+import com.example.upispeaker.core.database.TransactionSource
 import com.example.upispeaker.core.database.UpiTransaction
+import com.example.upispeaker.core.txinterceptor.DEDUP_WINDOW_MS
+import com.example.upispeaker.core.txinterceptor.parsing.SmsTransactionFilter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +36,7 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     private val database = AppDatabase.getDatabase(application)
     private val transactionDao = database.transactionDao()
     private val customCategoryDao = database.customCategoryDao()
+    private val smsReviewDao = database.smsReviewDao()
     private val merchantRuleDao = MerchantRuleDatabase.getDatabase(application).merchantRuleDao()
     private val aiProcessor = PendingCategorizationProcessor(transactionDao, merchantRuleDao)
 
@@ -59,6 +65,14 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
             initialValue = emptyList()
         )
 
+    /** Unreviewed SMS candidates, shared by the import screen and the home/history sections. */
+    val reviewCandidates: StateFlow<List<SmsReviewEntity>> = smsReviewDao.observePending()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
     fun createCustomCategory(name: String, iconKey: String) {
         val clean = name.trim()
         if (clean.isEmpty()) return
@@ -74,6 +88,10 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     init {
+        // Unresolved candidates are kept for at most 180 days.
+        viewModelScope.launch {
+            smsReviewDao.deleteExpired(SmsReviewRetention.cutoff(System.currentTimeMillis()))
+        }
         // Every foreground entry drains the queue — even when it looks empty, because
         // rows blocked while backgrounded live in AI_FAILED and must be requeued first.
         viewModelScope.launch {
@@ -119,16 +137,60 @@ class TransactionViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     /**
-     * Saves a transaction picked from the SMS inbox and reports its row id. If the same
-     * message was already captured by the notification listener, the existing row is
-     * reused so the user can't create a duplicate by importing it.
+     * Confirms a review candidate. It is written as PENDING_AI (never announced - the
+     * expense app has no speaker path) and the review row is deleted.
      */
-    fun importTransaction(transaction: UpiTransaction, onReady: (Long) -> Unit) {
+    fun confirmReview(
+        candidate: SmsReviewEntity,
+        amountText: String,
+        direction: TransactionDirection
+    ) {
         viewModelScope.launch {
-            val existing = transactionDao.findByMessage(transaction.rawInterceptedText)
-            val id = existing?.id ?: transactionDao.insert(transaction)
-            onReady(id)
+            val amount = SmsTransactionFilter.normalizeAmount(amountText) ?: return@launch
+            val existing = candidate.upiRefId?.let { transactionDao.findByUpiRefId(it) }
+                ?: transactionDao.findByMessage(candidate.maskedBody)
+                ?: transactionDao.findRecentDuplicate(
+                    direction = direction.name,
+                    amount = amount,
+                    timestamp = candidate.capturedAt,
+                    windowMs = DEDUP_WINDOW_MS
+                )
+            if (existing == null) {
+                val isDebit = direction == TransactionDirection.DEBIT
+                transactionDao.insert(
+                    UpiTransaction(
+                        appName = candidate.sender,
+                        amount = amount,
+                        rawInterceptedText = candidate.maskedBody,
+                        source = TransactionSource.SMS_IMPORT,
+                        rawText = candidate.maskedBody,
+                        utrRef = candidate.upiRefId,
+                        direction = direction.name,
+                        merchantName = if (isDebit) candidate.merchantOrVpa else null,
+                        senderName = if (isDebit) null else candidate.merchantOrVpa,
+                        vpa = candidate.vpa,
+                        upiRefId = candidate.upiRefId,
+                        category = TransactionCategory.MONEY_TRANSFER.name,
+                        categorizationStatus = CategorizationStatus.PENDING_AI.name,
+                        aiEngineUsed = UpiTransaction.AI_ENGINE_PENDING,
+                        timestamp = candidate.capturedAt
+                    )
+                )
+            }
+            smsReviewDao.deleteById(candidate.id)
         }
+    }
+
+    fun confirmSuggestedReview(candidate: SmsReviewEntity) {
+        val amount = candidate.suggestedAmount ?: return
+        val direction = candidate.suggestedDirection
+            ?.let { runCatching { TransactionDirection.valueOf(it) }.getOrNull() }
+            ?: return
+        confirmReview(candidate, amount, direction)
+    }
+
+    fun dismissReview(candidate: SmsReviewEntity) {
+        viewModelScope.launch { smsReviewDao.deleteById(candidate.id) }
     }
 
     /**

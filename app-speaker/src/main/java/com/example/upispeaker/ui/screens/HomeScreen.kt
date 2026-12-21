@@ -82,6 +82,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.upispeaker.AlertMode
 import com.example.upispeaker.SpeakerServices
 import com.example.upispeaker.core.database.TransactionDirection
+import com.example.upispeaker.core.database.SmsReviewEntity
 import com.example.upispeaker.core.database.UpiTransaction
 import com.example.upispeaker.core.database.localDate
 import com.example.upispeaker.core.txinterceptor.service.isNotificationListenerEnabled
@@ -96,6 +97,7 @@ import com.example.upispeaker.feature.qr.ui.QrCarousel
 import com.example.upispeaker.feature.qr.ui.QrFullScreenDialog
 import com.example.upispeaker.feature.qr.ui.QrRequestSheet
 import com.example.upispeaker.feature.qr.ui.QrPosterSharer
+import com.example.upispeaker.ui.components.SmsReviewSection
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -115,6 +117,10 @@ fun HomeScreen(
     onViewAll: () -> Unit,
     onOpenStats: () -> Unit = {},
     onTransactionClick: (UpiTransaction) -> Unit = {},
+    reviewCandidates: List<SmsReviewEntity> = emptyList(),
+    onConfirmReview: (SmsReviewEntity) -> Unit = {},
+    onDismissReview: (SmsReviewEntity) -> Unit = {},
+    onOpenReview: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -240,6 +246,13 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
+                        SmsReviewSection(
+                            candidates = reviewCandidates,
+                            onConfirm = onConfirmReview,
+                            onDismiss = onDismissReview,
+                            onOpenReview = onOpenReview,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
                     }
                 }
                 item(key = "payments-header") {

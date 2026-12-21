@@ -51,6 +51,9 @@ object PaymentMergePolicy {
         windowCandidate: UpiTransaction?
     ): Decision {
         if (utrMatch != null) {
+            // A reference from the opposite leg (debit SMS vs credit UPI alert) is not
+            // the same payment: never merge across direction.
+            if (utrMatch.direction != incoming.direction) return Decision.INSERT
             return if (utrMatch.isDeleted) Decision.SKIP_ALREADY_RECORDED else Decision.MERGE
         }
         if (windowCandidate != null &&
@@ -59,11 +62,34 @@ object PaymentMergePolicy {
             windowCandidate.source != incoming.source &&
             windowCandidate.direction == incoming.direction &&
             windowCandidate.amount == incoming.amount &&
-            abs(windowCandidate.timestamp - incoming.timestamp) <= DEDUP_WINDOW_MS
+            abs(windowCandidate.timestamp - incoming.timestamp) <= DEDUP_WINDOW_MS &&
+            !hasConflictingReference(incoming.utrRef, windowCandidate)
         ) {
             return Decision.MERGE
         }
         return Decision.INSERT
+    }
+
+    /**
+     * Same-source duplicate check used by the notification listener.
+     *
+     * A matching reference means the same payment. Two rows with *different* references
+     * are deliberately kept apart even when amount and time collide - two real payments
+     * can look identical otherwise. With no reference at all, the short time window stays
+     * the only signal and the rows are treated as one.
+     */
+    fun isSameSourceDuplicate(
+        incoming: IncomingPayment,
+        existing: UpiTransaction?
+    ): Boolean {
+        if (existing == null) return false
+        if (existing.direction != incoming.direction) return false
+        return !hasConflictingReference(incoming.utrRef, existing)
+    }
+
+    private fun hasConflictingReference(incomingRef: String?, row: UpiTransaction): Boolean {
+        val rowRef = row.upiRefId ?: row.utrRef
+        return incomingRef != null && rowRef != null && incomingRef != rowRef
     }
 
     /**

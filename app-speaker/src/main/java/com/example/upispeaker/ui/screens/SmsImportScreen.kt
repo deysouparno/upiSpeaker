@@ -1,13 +1,5 @@
 package com.example.upispeaker.ui.screens
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,95 +22,80 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MarkEmailRead
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import com.example.upispeaker.core.database.CategorizationStatus
-import com.example.upispeaker.core.database.TransactionCategory
+import com.example.upispeaker.core.database.SmsReviewEntity
+import com.example.upispeaker.core.database.SmsSenderRuleEntity
 import com.example.upispeaker.core.database.TransactionDirection
 import com.example.upispeaker.core.database.TransactionSource
 import com.example.upispeaker.core.database.UpiTransaction
-import com.example.upispeaker.core.txinterceptor.IncomingPayment
-import com.example.upispeaker.core.txinterceptor.PaymentMergePolicy
-import com.example.upispeaker.core.txinterceptor.parsing.InboxSms
-import com.example.upispeaker.core.txinterceptor.parsing.ParsedSmsTransaction
-import com.example.upispeaker.core.txinterceptor.parsing.SmsInboxReader
 import com.example.upispeaker.core.txinterceptor.parsing.SmsTransactionFilter
-import com.example.upispeaker.core.txinterceptor.parsing.senderLabel
 import com.example.upispeaker.core.ui.components.SegmentedFilter
 import com.example.upispeaker.core.ui.formatCurrencyCompact
 import com.example.upispeaker.core.ui.theme.AmountPillStyle
 import com.example.upispeaker.core.ui.theme.LocalExtendedColors
 import com.example.upispeaker.core.ui.theme.tabularFigures
-import kotlinx.coroutines.launch
+import com.example.upispeaker.ui.components.reviewReasonLabel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Lets the user turn an already-received bank SMS into a transaction.
+ * SMS import built only from notifications the listener captured.
  *
- * The app normally reads SMS notifications; this screen is the only place that touches
- * the SMS inbox, and it needs the READ_SMS runtime permission. Every row is parsed by the
- * same [SmsTransactionFilter] as the notification path, then inserted as PENDING_AI so the
- * foreground Gemini Nano run can categorize it like an automatically captured transaction.
+ * There is no inbox permission and no inbox query here: the Transactions tab shows
+ * payments already captured by the listener ("Already added"), and the Needs review tab
+ * shows payment-like SMS notifications the strict parser would not auto-add. A review
+ * row becomes a payment only after the user confirms it.
  */
 @Composable
 fun SmsImportScreen(
     onBack: () -> Unit,
-    onPick: (UpiTransaction) -> Unit,
-    modifier: Modifier = Modifier,
-    existingTransactions: List<UpiTransaction> = emptyList()
+    onPasteSms: () -> Unit,
+    transactions: List<UpiTransaction>,
+    reviewCandidates: List<SmsReviewEntity>,
+    learnedRules: List<SmsSenderRuleEntity>,
+    onConfirmReview: (SmsReviewEntity, String, TransactionDirection, Boolean) -> Unit,
+    onDismissReview: (SmsReviewEntity) -> Unit,
+    onRememberSender: (String) -> Unit,
+    onDeleteLearnedRule: (SmsSenderRuleEntity) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    var granted by remember { mutableStateOf(context.hasReadSmsPermission()) }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted = it }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Offered only after a candidate was confirmed.
+    var rememberPrompt by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        if (!granted) permissionLauncher.launch(Manifest.permission.READ_SMS)
+    val captured = remember(transactions) {
+        transactions
+            .filter { it.source == TransactionSource.SMS_IMPORT }
+            .sortedByDescending { it.timestamp }
     }
-
-    var loading by remember { mutableStateOf(true) }
-    var messages by remember { mutableStateOf(emptyList<InboxSms>()) }
-    // Filtered by default: "all messages" is the escape hatch for bank wording we can't
-    // parse yet, not the normal view.
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(granted, showAll) {
-        if (!granted) {
-            loading = false
-            return@LaunchedEffect
-        }
-        loading = true
-        messages = SmsInboxReader.load(context, includeUnparsed = showAll)
-        loading = false
-    }
-
-    val scope = rememberCoroutineScope()
 
     Column(
         modifier = modifier
@@ -126,79 +103,62 @@ fun SmsImportScreen(
             .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
     ) {
-        ImportTopBar(onBack = onBack)
-        if (granted) {
-            SegmentedFilter(
-                options = listOf("Transactions", "All messages"),
-                selectedIndex = if (showAll) 1 else 0,
-                onSelect = { showAll = it == 1 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        ImportTopBar(onBack = onBack, onPasteSms = onPasteSms)
+        SegmentedFilter(
+            options = listOf("Transactions", "Needs review (${reviewCandidates.size})"),
+            selectedIndex = tab,
+            onSelect = { tab = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
+        if (tab == 0) {
+            CapturedTransactions(
+                transactions = captured,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            ReviewQueue(
+                candidates = reviewCandidates,
+                learnedRules = learnedRules,
+                onConfirm = { candidate, amount, direction ->
+                    onConfirmReview(candidate, amount, direction, false)
+                    rememberPrompt = candidate.sender
+                },
+                onDismiss = onDismissReview,
+                onDeleteLearnedRule = onDeleteLearnedRule,
+                modifier = Modifier.fillMaxSize()
             )
         }
-        when {
-            !granted -> SmsPermissionPrompt(
-                onGrant = { permissionLauncher.launch(Manifest.permission.READ_SMS) },
-                onOpenSettings = { context.openAppSettings() }
-            )
-            loading -> CenterBox { CircularProgressIndicator() }
-            messages.isEmpty() -> CenterBox {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.MarkEmailRead,
-                        contentDescription = null,
-                        tint = LocalExtendedColors.current.textMuted,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Text(
-                        if (showAll) {
-                            "No messages found in the inbox."
-                        } else {
-                            "No transaction messages found in the inbox."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+    }
+
+    rememberPrompt?.let { sender ->
+        AlertDialog(
+            onDismissRequest = { rememberPrompt = null },
+            title = { Text("Remember this format from this sender?") },
+            text = {
+                Text(
+                    "You can remember $sender's format on this device. It only helps " +
+                        "detect future messages from $sender - amount, direction, OTP, " +
+                        "balance and duplicate checks still apply."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRememberSender(sender)
+                    rememberPrompt = null
+                }) { Text("Remember") }
+            },
+            dismissButton = {
+                TextButton(onClick = { rememberPrompt = null }) { Text("Not now") }
             }
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    Text(
-                        text = if (showAll) {
-                            "Showing every message in the inbox. Pick one only if it is a " +
-                                "payment; rows without a readable amount can't be imported."
-                        } else {
-                            "Tap a message to add it as a transaction. Only messages with a " +
-                                "detected amount are listed; the on-device AI then picks the category."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                items(messages) { sms ->
-                    // Reverse check: this SMS may already be in the ledger as a UPI credit.
-                    val draft = sms.draft()
-                    val alreadyRecorded = draft != null &&
-                        PaymentMergePolicy.isAlreadyRecorded(sms.toIncoming(draft), existingTransactions)
-                    InboxSmsCard(sms = sms, alreadyRecorded = alreadyRecorded) { picked ->
-                        scope.launch {
-                            onPick(sms.toTransaction(picked))
-                        }
-                    }
-                }
-            }
-        }
+        )
     }
 }
 
 @Composable
-private fun ImportTopBar(onBack: () -> Unit) {
+private fun ImportTopBar(onBack: () -> Unit, onPasteSms: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -214,61 +174,52 @@ private fun ImportTopBar(onBack: () -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
+        Spacer(modifier = Modifier.weight(1f))
+        TextButton(onClick = onPasteSms) { Text("Paste SMS") }
     }
 }
 
 @Composable
-private fun CenterBox(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun SmsPermissionPrompt(onGrant: () -> Unit, onOpenSettings: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            "Read messages to import a transaction",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            "The app reads the message list only on this screen, with your permission. " +
-                "Nothing is uploaded — messages are parsed on-device.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Button(onClick = onGrant, modifier = Modifier.fillMaxWidth()) {
-            Text("Allow message access")
-        }
-        TextButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-            Text("Open app settings")
-        }
-    }
-}
-
-@Composable
-private fun InboxSmsCard(
-    sms: InboxSms,
-    alreadyRecorded: Boolean,
-    onPick: (ParsedSmsTransaction) -> Unit
+private fun CapturedTransactions(
+    transactions: List<UpiTransaction>,
+    modifier: Modifier = Modifier
 ) {
-    val extended = LocalExtendedColors.current
-    // Strict parse, or the best-effort fallback for "all messages" rows.
-    val draft = sms.draft()
+    if (transactions.isEmpty()) {
+        EmptyImportState(
+            title = "No SMS payments captured yet",
+            body = "Enable notification access. Bank SMS notifications will appear here " +
+                "after the listener adds them - there is no inbox history to backfill.",
+            modifier = modifier
+        )
+        return
+    }
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text(
+                text = "Payments captured from bank SMS notifications. Rows already in " +
+                    "the ledger are marked \"Already added\".",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        items(transactions, key = { it.id }) { transaction ->
+            CapturedTransactionCard(transaction)
+        }
+    }
+}
 
+@Composable
+private fun CapturedTransactionCard(transaction: UpiTransaction) {
+    val extended = LocalExtendedColors.current
+    val isDebit = transaction.direction == TransactionDirection.DEBIT.name
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, extended.cardBorder),
-        onClick = { draft?.let(onPick) },
-        enabled = draft != null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -278,63 +229,46 @@ private fun InboxSmsCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        senderLabel(sms.sender),
+                        transaction.appName,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        smsDateFormatter.format(Date(sms.timestamp)),
+                        smsDateFormatter.format(Date(transaction.timestamp)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (alreadyRecorded) {
-                        Spacer(modifier = Modifier.height(3.dp))
-                        // Muted badge: still tappable, in case it really was a second payment.
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = "Already recorded",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
                 }
-                if (draft == null) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ) {
-                        Text(
-                            text = "No amount",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = AmountPillStyle,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                } else {
-                    val isDebit = draft.direction == TransactionDirection.DEBIT
-                    val amount = draft.amount.toDoubleOrNull() ?: 0.0
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isDebit) extended.debitContainer else extended.creditContainer
-                    ) {
-                        Text(
-                            text = "${if (isDebit) "-" else "+"} ${formatCurrencyCompact(amount)}",
-                            color = if (isDebit) extended.debitText else extended.creditText,
-                            style = AmountPillStyle.tabularFigures(),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = "Already added",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isDebit) extended.debitContainer else extended.creditContainer
+                ) {
+                    Text(
+                        text = "${if (isDebit) "-" else "+"} " +
+                            formatCurrencyCompact(transaction.amount.toDoubleOrNull() ?: 0.0),
+                        color = if (isDebit) extended.debitText else extended.creditText,
+                        style = AmountPillStyle.tabularFigures(),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
             }
             Text(
-                sms.body,
+                SmsTransactionFilter.maskAccountNumbers(transaction.rawInterceptedText),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 3,
@@ -344,57 +278,201 @@ private fun InboxSmsCard(
     }
 }
 
-/** Strict parse, falling back to best-effort extraction for unfiltered messages. */
-private fun InboxSms.draft(): ParsedSmsTransaction? =
-    parsed ?: SmsTransactionFilter.parseLenient(body)
+@Composable
+private fun ReviewQueue(
+    candidates: List<SmsReviewEntity>,
+    learnedRules: List<SmsSenderRuleEntity>,
+    onConfirm: (SmsReviewEntity, String, TransactionDirection) -> Unit,
+    onDismiss: (SmsReviewEntity) -> Unit,
+    onDeleteLearnedRule: (SmsSenderRuleEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text(
+                text = "Payment-like messages that could not be classified safely. " +
+                    "Nothing here is announced or counted until you confirm it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (candidates.isEmpty()) {
+            item {
+                EmptyImportState(
+                    title = "Nothing to review",
+                    body = "Unclear bank messages will appear here instead of being guessed."
+                )
+            }
+        } else {
+            items(candidates, key = { it.id }) { candidate ->
+                ReviewCard(
+                    candidate = candidate,
+                    onConfirm = onConfirm,
+                    onDismiss = onDismiss
+                )
+            }
+        }
+        if (learnedRules.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Remembered sender formats",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
+            items(learnedRules, key = { "rule-${it.sender}" }) { rule ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 14.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = rule.sender,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { onDeleteLearnedRule(rule) }) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Delete remembered format for ${rule.sender}"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
-/** The dedupe view of this inbox message, checked against the ledger before import. */
-private fun InboxSms.toIncoming(draft: ParsedSmsTransaction) = IncomingPayment(
-    direction = draft.direction.name,
-    amount = draft.amount,
-    timestamp = timestamp,
-    source = TransactionSource.SMS_IMPORT,
-    utrRef = draft.upiRefId
-)
+@Composable
+private fun ReviewCard(
+    candidate: SmsReviewEntity,
+    onConfirm: (SmsReviewEntity, String, TransactionDirection) -> Unit,
+    onDismiss: (SmsReviewEntity) -> Unit
+) {
+    var amount by rememberSaveable(candidate.id) {
+        mutableStateOf(candidate.suggestedAmount.orEmpty())
+    }
+    var direction by rememberSaveable(candidate.id) {
+        mutableStateOf(candidate.suggestedDirection)
+    }
+    val normalized = SmsTransactionFilter.normalizeAmount(amount)
+    val selectedDirection = direction
+        ?.let { runCatching { TransactionDirection.valueOf(it) }.getOrNull() }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, LocalExtendedColors.current.cardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        candidate.sender,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        smsDateFormatter.format(Date(candidate.capturedAt)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    reviewReasonLabel(candidate.reason),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                candidate.maskedBody,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it },
+                label = { Text("Amount") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = amount.isNotBlank() && normalized == null,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TransactionDirection.entries.forEach { option ->
+                    FilterChip(
+                        selected = selectedDirection == option,
+                        onClick = { direction = option.name },
+                        label = {
+                            Text(if (option == TransactionDirection.DEBIT) "Debit" else "Credit")
+                        }
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        val dir = selectedDirection ?: return@Button
+                        val value = normalized ?: return@Button
+                        onConfirm(candidate, value, dir)
+                    },
+                    enabled = normalized != null && selectedDirection != null,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Confirm") }
+                TextButton(
+                    onClick = { onDismiss(candidate) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Dismiss") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyImportState(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.fillMaxSize().padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                Icons.Rounded.MarkEmailRead,
+                contentDescription = null,
+                tint = LocalExtendedColors.current.textMuted,
+                modifier = Modifier.size(32.dp)
+            )
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
 private val smsDateFormatter = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
-
-private fun Context.hasReadSmsPermission(): Boolean =
-    ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) ==
-        PackageManager.PERMISSION_GRANTED
-
-private fun Context.openAppSettings() {
-    startActivity(
-        Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", packageName, null)
-        )
-    )
-}
-
-private fun InboxSms.toTransaction(
-    draft: ParsedSmsTransaction
-): UpiTransaction {
-    val direction = draft.direction
-    val isDebit = direction == TransactionDirection.DEBIT
-    val name = draft.merchantOrVpa
-
-    return UpiTransaction(
-        appName = senderLabel(sender),
-        amount = draft.amount,
-        rawInterceptedText = draft.maskedMessage,
-        source = TransactionSource.SMS_IMPORT,
-        rawText = draft.maskedMessage,
-        utrRef = draft.upiRefId,
-        direction = direction.name,
-        merchantName = if (isDebit) name else null,
-        senderName = if (isDebit) null else name,
-        vpa = draft.vpa,
-        upiRefId = draft.upiRefId,
-        category = TransactionCategory.MONEY_TRANSFER.name,
-        // :app-speaker runs no categorizer, so the row is complete as soon as it is imported.
-        categorizationStatus = CategorizationStatus.AI_DONE.name,
-        aiEngineUsed = UpiTransaction.AI_ENGINE_SPEAKER,
-        timestamp = timestamp
-    )
-}

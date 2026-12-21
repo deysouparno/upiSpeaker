@@ -5,6 +5,38 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+base {
+    archivesName.set("upiSpeaker")
+}
+
+// The release APK is distributed as upiSpeaker.apk; the default name carries the
+// build type and module name. The legacy variant API is still the only AGP hook that
+// renames the APK *and* updates output-metadata.json used by install tasks.
+@Suppress("DEPRECATION")
+android.applicationVariants.all {
+    if (buildType.name == "release") {
+        outputs.all {
+            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl)
+                .outputFileName = "upiSpeaker.apk"
+        }
+    }
+}
+
+// The bundle has no metadata file, so renaming it after the build is safe. Keeping
+// archivesName above means the intermediate name is upiSpeaker-release.aab.
+val renameReleaseBundle by tasks.registering {
+    doLast {
+        val dir = layout.buildDirectory.dir("outputs/bundle/release").get().asFile
+        val target = dir.resolve("upiSpeaker.aab")
+        dir.listFiles { file -> file.extension == "aab" && file != target }
+            ?.forEach { it.renameTo(target) }
+    }
+}
+
+tasks.matching { it.name == "bundleRelease" }.configureEach {
+    finalizedBy(renameReleaseBundle)
+}
+
 android {
     namespace = "com.example.upispeaker"
     compileSdk = 35
@@ -30,6 +62,9 @@ android {
             storePassword = "upispeaker"
             keyAlias = "upispeaker-test"
             keyPassword = "upispeaker"
+            // Keep the JAR signature too: some installers only understand v1.
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
     buildTypes {
@@ -49,6 +84,9 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -77,6 +115,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

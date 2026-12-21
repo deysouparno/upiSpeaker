@@ -113,8 +113,88 @@ class PaymentMergePolicyTest {
     }
 
     @Test
-    fun softDeletedUtrMatch_staysDeletedAndBlocksReimport() {
+    fun utrMatchOfTheOppositeDirection_doesNotMerge() {
         val decision = PaymentMergePolicy.decide(
+            incoming = IncomingPayment(
+                direction = "CREDIT",
+                amount = "500.00",
+                timestamp = 1_000_000L,
+                source = TransactionSource.UPI_NOTIFICATION,
+                utrRef = "123456789012"
+            ),
+            utrMatch = row(
+                direction = "DEBIT",
+                source = TransactionSource.UPI_NOTIFICATION,
+                utrRef = "123456789012"
+            ),
+            windowCandidate = null
+        )
+
+        assertEquals(PaymentMergePolicy.Decision.INSERT, decision)
+    }
+
+    @Test
+    fun sameAmountButDifferentReferences_doNotMergeAcrossSources() {
+        val decision = PaymentMergePolicy.decide(
+            incoming = incoming(timestamp = 1_000_000L, utrRef = "111111111111"),
+            utrMatch = null,
+            windowCandidate = row(
+                timestamp = 1_000_000L,
+                source = TransactionSource.SMS_IMPORT,
+                utrRef = "222222222222"
+            )
+        )
+
+        assertEquals(PaymentMergePolicy.Decision.INSERT, decision)
+    }
+
+    @Test
+    fun sameAmountAndSameReference_mergeAcrossSources() {
+        val decision = PaymentMergePolicy.decide(
+            incoming = incoming(timestamp = 1_000_000L, utrRef = "111111111111"),
+            utrMatch = null,
+            windowCandidate = row(
+                timestamp = 1_000_000L,
+                source = TransactionSource.SMS_IMPORT,
+                utrRef = "111111111111"
+            )
+        )
+
+        assertEquals(PaymentMergePolicy.Decision.MERGE, decision)
+    }
+
+    @Test
+    fun sameSourceDistinctReferences_areNotDuplicates() {
+        assertFalse(
+            PaymentMergePolicy.isSameSourceDuplicate(
+                incoming(utrRef = "111111111111"),
+                row(utrRef = "222222222222")
+            )
+        )
+    }
+
+    @Test
+    fun sameSourceSameReference_isDuplicate() {
+        assertTrue(
+            PaymentMergePolicy.isSameSourceDuplicate(
+                incoming(utrRef = "111111111111"),
+                row(utrRef = "111111111111")
+            )
+        )
+    }
+
+    @Test
+    fun sameSourceWithoutReferences_fallsBackToTheShortWindow() {
+        assertTrue(
+            PaymentMergePolicy.isSameSourceDuplicate(
+                incoming(utrRef = null),
+                row(utrRef = null)
+            )
+        )
+    }
+
+    @Test
+    fun softDeletedUtrMatch_staysDeletedAndBlocksReimport() {        val decision = PaymentMergePolicy.decide(
             incoming = incoming(utrRef = "123456789012"),
             utrMatch = row(utrRef = "123456789012", isDeleted = true),
             windowCandidate = null

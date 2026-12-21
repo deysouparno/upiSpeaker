@@ -5,6 +5,36 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+base {
+    archivesName.set("expenseTracker")
+}
+
+// Release APK is distributed as expenseTracker.apk. The legacy variant API is the
+// only AGP 8 hook that renames the APK and updates output-metadata.json together.
+@Suppress("DEPRECATION")
+android.applicationVariants.all {
+    if (buildType.name == "release") {
+        outputs.all {
+            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl)
+                .outputFileName = "expenseTracker.apk"
+        }
+    }
+}
+
+// The bundle has no metadata file, so it can be renamed after the build.
+val renameReleaseBundle by tasks.registering {
+    doLast {
+        val dir = layout.buildDirectory.dir("outputs/bundle/release").get().asFile
+        val target = dir.resolve("expenseTracker.aab")
+        dir.listFiles { file -> file.extension == "aab" && file != target }
+            ?.forEach { it.renameTo(target) }
+    }
+}
+
+tasks.matching { it.name == "bundleRelease" }.configureEach {
+    finalizedBy(renameReleaseBundle)
+}
+
 android {
     namespace = "com.example.upispeaker.expense"
     compileSdk = 35
@@ -19,6 +49,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // TEST-ONLY keystore shared with :app-speaker. Never use it for Play uploads.
+        create("testRelease") {
+            storeFile = rootProject.file("app-speaker/keystore/test-release.jks")
+            storePassword = "upispeaker"
+            keyAlias = "upispeaker-test"
+            keyPassword = "upispeaker"
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -26,6 +68,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Same test-only keystore as :app-speaker, so the release APK is installable.
+            signingConfig = signingConfigs.getByName("testRelease")
         }
     }
     compileOptions {

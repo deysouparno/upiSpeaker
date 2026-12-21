@@ -1,6 +1,6 @@
 # UPI Speaker
 
-An offline-first Android app that turns UPI payment notifications into a spoken, categorized ledger. It listens for incoming payments from UPI apps (PhonePe, Google Pay, Paytm, …) and outgoing payments from bank SMS, announces incoming payments aloud, and stores everything in a local Room database. When the app is in the foreground, on-device AI (Google ML Kit GenAI / Gemini Nano) extracts the counterparty name and assigns a category — nothing leaves the device. The optional **Import from SMS** picker is the only feature that reads the inbox, and asks for `READ_SMS` at that moment.
+An offline-first Android app that turns UPI payment notifications into a spoken, categorized ledger. It listens for incoming payments from UPI apps (PhonePe, Google Pay, Paytm, …) and outgoing payments from bank SMS, announces incoming payments aloud, and stores everything in a local Room database. When the app is in the foreground, on-device AI (Google ML Kit GenAI / Gemini Nano) extracts the counterparty name and assigns a category — nothing leaves the device. The **Import from SMS** screen reviews notifications the listener already captured; it never reads the message inbox and asks for no SMS permission.
 
 ## Features
 
@@ -8,7 +8,7 @@ An offline-first Android app that turns UPI payment notifications into a spoken,
   - Credits from UPI apps (Paytm, PhonePe, PhonePe Business, Google Pay, Google Pay Business, Paytm Business)
   - Debits from SMS apps (Google Messages, Samsung Messages, AOSP/Xiaomi/Oppo/Vivo/Realme Messages, OnePlus Messages, SMS Organizer)
   - Background capture needs no SMS permission: bank SMS are read from existing message notifications
-  - Optional **Import from SMS** picker (Add → Import from SMS) reads the inbox with `READ_SMS` and turns a chosen message into a transaction. It lists detected transactions by default, with an **All messages** toggle for bank wording the regex filter doesn't recognise yet
+  - Optional **Import from SMS** screen (Add → Import from SMS) lists payments the listener already captured and payment-like messages that need review. Paste SMS is a separate full page for text the user supplies manually. Neither reads the inbox or requests `READ_SMS`.
   - OTP / failed / declined / balance / promotional messages are filtered out
   - Bank account numbers are masked before storage or AI processing
   - 90-second + UPI-ref deduplication; UPI-app credits and bank-SMS debits can't both record the same payment
@@ -101,7 +101,7 @@ app/src/main/java/com/example/upispeaker/
     SmsTransactionFilter.kt       bank SMS parser + privacy masking
     CreditSenderExtractor.kt      credit sender name/number extraction
     TransactionTextHints.kt       UPI/DR/... name + fallback title-casing
-    SmsInboxReader.kt             inbox query + sender labels
+    SenderLabel.kt                bank sender ID → readable label
   ai/
     TransactionCategorizer.kt     contract: input, result, availability, exception
     CategorizationPrompt.kt       bounded prompt + message noise cleaning

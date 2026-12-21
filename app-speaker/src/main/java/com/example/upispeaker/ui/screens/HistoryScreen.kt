@@ -58,6 +58,7 @@ import com.example.upispeaker.core.database.CategorizationStatus
 import com.example.upispeaker.core.database.TransactionCategory
 import com.example.upispeaker.core.database.TransactionDao
 import com.example.upispeaker.core.database.TransactionDirection
+import com.example.upispeaker.core.database.SmsReviewEntity
 import com.example.upispeaker.core.database.UpiTransaction
 import com.example.upispeaker.core.database.yearMonth
 import com.example.upispeaker.core.txinterceptor.service.isNotificationListenerEnabled
@@ -68,6 +69,7 @@ import com.example.upispeaker.core.ui.theme.LocalExtendedColors
 import com.example.upispeaker.core.ui.theme.tabularFigures
 import com.example.upispeaker.SpeakerServices
 import com.example.upispeaker.spokenAppName
+import com.example.upispeaker.ui.components.SmsReviewSection
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -90,7 +92,11 @@ private enum class HistoryFilter(val label: String) {
 fun HistoryScreen(
     modifier: Modifier = Modifier,
     vm: TransactionViewModel = viewModel(),
-    onTransactionClick: (UpiTransaction) -> Unit = {}
+    onTransactionClick: (UpiTransaction) -> Unit = {},
+    reviewCandidates: List<SmsReviewEntity> = emptyList(),
+    onConfirmReview: (SmsReviewEntity) -> Unit = {},
+    onDismissReview: (SmsReviewEntity) -> Unit = {},
+    onOpenReview: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -146,6 +152,13 @@ fun HistoryScreen(
             selectedIndex = filter.ordinal,
             onSelect = { filter = HistoryFilter.entries[it] },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+        SmsReviewSection(
+            candidates = reviewCandidates,
+            onConfirm = onConfirmReview,
+            onDismiss = onDismissReview,
+            onOpenReview = onOpenReview,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
         if (!hasPermission) {
             NotificationAccessCard(

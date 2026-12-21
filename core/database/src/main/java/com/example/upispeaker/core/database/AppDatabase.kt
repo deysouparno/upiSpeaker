@@ -12,14 +12,23 @@ import androidx.room.RoomDatabase
  * `:core:ai-categorizer`, so `:app-speaker` never carries them.
  */
 @Database(
-    entities = [UpiTransaction::class, CustomCategoryEntity::class],
-    version = 9,
+    entities = [
+        UpiTransaction::class,
+        CustomCategoryEntity::class,
+        SmsReviewEntity::class,
+        SmsSenderRuleEntity::class
+    ],
+    version = 11,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
 
     abstract fun customCategoryDao(): CustomCategoryDao
+
+    abstract fun smsReviewDao(): SmsReviewDao
+
+    abstract fun smsSenderRuleDao(): SmsSenderRuleDao
 
     companion object {
         @Volatile
@@ -38,7 +47,9 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .build()
                 INSTANCE = instance

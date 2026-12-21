@@ -19,6 +19,9 @@ data class SpeakerAddManualRoute(
 data object SpeakerSmsImportRoute
 
 @Serializable
+data object SpeakerSmsPasteRoute
+
+@Serializable
 data class SpeakerStatsRoute(val yearMonth: String? = null)
 
 @Serializable

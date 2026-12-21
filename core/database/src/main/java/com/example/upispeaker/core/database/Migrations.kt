@@ -165,3 +165,69 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         )
     }
 }
+
+/**
+ * v9 -> v10: the SMS review queue and the sender-specific learned formats.
+ *
+ * The review table deliberately has no raw-body column: only a masked message is kept,
+ * and rows are deleted when resolved, dismissed or after 180 days.
+ */
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS sms_review_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                sender TEXT NOT NULL,
+                maskedBody TEXT NOT NULL,
+                suggestedAmount TEXT,
+                suggestedDirection TEXT,
+                reason TEXT NOT NULL,
+                upiRefId TEXT,
+                vpa TEXT,
+                merchantOrVpa TEXT,
+                capturedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_sms_review_queue_capturedAt " +
+                "ON sms_review_queue (capturedAt)"
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS sms_sender_rules (
+                sender TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                PRIMARY KEY(sender)
+            )
+            """.trimIndent()
+        )
+    }
+}
+
+/**
+ * v10 -> v11: adds the unique (sender, maskedBody) review index.
+ *
+ * A v10 database was already shipped to test devices before this index existed, so the
+ * schema version must move forward instead of changing v10 in place (Room verifies the
+ * identity hash and otherwise refuses to open with "changed schema but forgot to update
+ * the version number"). Existing duplicates are collapsed first, otherwise creating the
+ * unique index would fail.
+ */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            DELETE FROM sms_review_queue
+            WHERE id NOT IN (
+                SELECT MIN(id) FROM sms_review_queue GROUP BY sender, maskedBody
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_sms_review_queue_sender_maskedBody " +
+                "ON sms_review_queue (sender, maskedBody)"
+        )
+    }
+}
